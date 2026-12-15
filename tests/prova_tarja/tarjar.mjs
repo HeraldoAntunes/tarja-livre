@@ -69,7 +69,9 @@ async function tarjarCaso(nome) {
       await js(`document.getElementById('btAceitarTodas').click()`);
       await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar');
     }
-    // tarjas à mão: [página (0..), x, y, largura, altura] em pontos, origem no canto de cima
+    // tarjas à mão: [página (0..), x, y, largura, altura] em pontos, origem no canto de cima. Desde a 1.2.3 o
+    // programa abre na ferramenta Mão (arrastar anda pela página), então escolhe a Tarja antes de arrastar
+    if (caso.tarjas.length) await js(`document.querySelector('[data-ferramenta="tarja"]').click()`);
     for (const [pg, x, y, w, h] of caso.tarjas) {
       await js(`document.querySelectorAll('.mini-pag')[${pg}].click()`);
       await ate(`document.getElementById('tela').dataset.pagina === '${pg + 1}'`, 'ir à página');
