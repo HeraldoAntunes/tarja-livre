@@ -47,3 +47,6 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.24018881"
     description: "DOI da versão 1.2.3"
+  - type: doi
+    value: "10.5281/zenodo.25249728"
+    description: "DOI da versão 1.2.4"
