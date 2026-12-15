@@ -21,6 +21,14 @@ Sugere CPF, e-mail, telefone e nomes da sua lista, e refaz cada página como ima
   <a href="https://scorecard.dev/viewer/?uri=github.com/HeraldoAntunes/tarja-livre"><img src="https://api.scorecard.dev/projects/github.com/HeraldoAntunes/tarja-livre/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
+> [!WARNING]
+> **Aviso de segurança (15/12/2026).** Na versão 1.2.3 há dois defeitos achados numa auditoria externa:
+> em documentos com páginas muito parecidas (formulários, fichas), uma página pode sair no PDF salvo com a imagem e a
+> tarja de outra página, mesmo que a tela mostrasse tudo certo; e um e-mail com acento ou apóstrofo antes do @ pode ser
+> coberto só em parte. **Não use a 1.2.3 em documentos sensíveis até sair a 1.2.4.** Se você já compartilhou PDFs
+> tarjados por ela, abra cada um e compare **página por página** com o original: cada página tem de ser a certa, com
+> as tarjas no lugar certo e nenhum pedaço de e-mail legível. PDF de uma página só não sofre o primeiro defeito.
+
 <p align="center">
   <a href="https://github.com/HeraldoAntunes/tarja-livre/releases/latest"><b>⬇ Baixar o Tarja Livre</b></a>
   &nbsp;·&nbsp; <a href="docs/GUIA-DE-USO.md">Guia de uso</a>
