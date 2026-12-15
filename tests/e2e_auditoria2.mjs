@@ -200,7 +200,7 @@ if (ITENS.includes('F')) {
     pdfjsLib.getDocument({ data: new Uint8Array(b) }).promise).then((d) => d.numPages) : 0`);
   const tela = await n.js(`document.getElementById('nomeArquivo').textContent`);
   const situacao = await n.js(`[${aba('teste.pdf')}.querySelector('.situacao').textContent, ${aba('outro.pdf')}.querySelector('.situacao').textContent]`);
-  assert.equal(await n.js('window.__sugerido'), 'teste-tarjado.pdf', 'F: a caixa sugere o nome do documento de origem');
+  assert.equal(await n.js('window.__sugerido'), 'documento-tarjado.pdf', 'F: a caixa sugere o nome neutro (o conteúdo é conferido pelas páginas)');
   if (salvo) {
     const esperado = 8 + (await n.js(`document.getElementById('folha').checked`) ? 1 : 0);   // + a folha de conferência
     assert.equal(salvo, esperado, `F: o PDF salvo é o de origem (${esperado} páginas), não o outro: ${salvo} página(s)`);

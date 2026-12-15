@@ -1,11 +1,18 @@
 # Tarja Livre — © 2026 Heraldo Antunes — Licença MIT (ver LICENSE). Janela própria (Tauri 2 com o WebView2), portátil.
 [package]
 name = "tarja-livre"
-version = "1.2.3"
+version = "1.2.4"
 description = "Tarja Livre: tarjar dados pessoais em PDF, sem internet"
 authors = ["Heraldo Antunes"]
 edition = "2021"
 license = "MIT"
+
+# VERSIONINFO do exe: o tauri-build grava versão, ProductName, CompanyName (bundle.publisher), FileDescription e
+# LegalCopyright (bundle.copyright) do tauri.conf.json; OriginalFilename e InternalName saem daqui (tauri-winres).
+# Contra o falso alerta do Trapmine, como no MC Livre 0.9.1.
+[package.metadata.tauri-winres]
+OriginalFilename = "TarjaLivre.exe"
+InternalName = "TarjaLivre"
 
 [[bin]]
 name = "TarjaLivre"

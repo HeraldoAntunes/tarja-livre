@@ -164,7 +164,7 @@ try {
     arquivo = readdirSync(baixados).find((n) => n.endsWith('.pdf'));
   }
   assert.ok(arquivo, 'PDF salvo baixado');
-  assert.equal(arquivo, 'exemplo-tarjado.pdf');
+  assert.equal(arquivo, 'documento-tarjado.pdf', 'nome neutro (achado 04 da auditoria de 15/12/2026)');
   await espera(300);
   const saida = readFileSync(join(baixados, arquivo));
   const hashSaida = createHash('sha256').update(saida).digest('hex');

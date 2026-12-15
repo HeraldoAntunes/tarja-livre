@@ -279,6 +279,21 @@ segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas a
 }
 
 #[cfg(test)]
+mod testes_manifesto {
+    const MANIFESTO: &str = include_str!("../tarjalivre.manifest");
+
+    #[test]
+    fn manifesto_completo_e_so_ascii() {
+        // um acento no manifesto quebra a abertura do exe (erro 14001, lado a lado)
+        assert!(MANIFESTO.is_ascii());
+        for item in ["Microsoft.Windows.Common-Controls", r#"level="asInvoker""#, r#"uiAccess="false""#,
+                     "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}", "PerMonitorV2", "true/pm"] {
+            assert!(MANIFESTO.contains(item), "falta {item}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod testes {
     use super::*;
     use std::os::windows::fs::OpenOptionsExt;

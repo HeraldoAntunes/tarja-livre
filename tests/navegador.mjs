@@ -215,13 +215,19 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
         const e = document.getElementById('entrada'); e.files = dt.files; e.dispatchEvent(new Event('change'));
       })()`);
     },
+    // Desde a 1.2.4 o PDF sai sempre como documento-tarjado.pdf (nome neutro, achado 04 da auditoria de 15/12/2026): o
+    // "X-tarjado.pdf" que os testes pedem vira esse nome, e o arquivo sai da pasta depois de lido, para o próximo
+    // download não virar "documento-tarjado (1).pdf"
     async esperarDownload(nome, ms = 30000) {
+      if (nome.endsWith('-tarjado.pdf')) nome = 'documento-tarjado.pdf';
       for (let t = 0; t < ms / 150; t++) {
         await espera(150);
         if (erros.some((e) => e.startsWith('janela inesperada'))) throw new Error(erros.find((e) => e.startsWith('janela')));
         if (readdirSync(baixados).includes(nome)) {
           await espera(300);
-          return readFileSync(join(baixados, nome));
+          const bytes = readFileSync(join(baixados, nome));
+          rmSync(join(baixados, nome), { force: true });
+          return bytes;
         }
       }
       throw new Error('PDF salvo não apareceu: ' + nome);

@@ -178,11 +178,15 @@ pub fn instalar(destino: &Destino, origem: &Path) -> io::Result<()> {
         fs::write(destino.programa.join(nome), dados)?;
     }
     // atalhos: o do menu Iniciar sempre; o da Área de Trabalho na instalação nova, ou na atualização se já existia
+    // um atalho de mesmo nome que não aponta para o programa (o do HTML, feito pelo criar-atalho.cmd das versões até a
+    // 1.2.3) fica como está (auditoria externa de 15/12/2026, achado 08)
     let area = destino.area.join(ATALHO);
-    let com_area = !atualizacao || area.exists();
+    let menu = destino.menu.join(ATALHO);
+    let com_area = if area.exists() { atalho_do_programa(&area) } else { !atualizacao };
+    let com_menu = !menu.exists() || atalho_do_programa(&menu);
     {
         let _com = Com::iniciar();
-        criar_atalho(&destino.menu.join(ATALHO), &exe, &destino.programa)?;
+        if com_menu { criar_atalho(&menu, &exe, &destino.programa)?; }
         if com_area { criar_atalho(&area, &exe, &destino.programa)?; }
     }
     registrar(destino, &exe)?;
@@ -215,7 +219,7 @@ pub fn desinstalar(destino: &Destino, atual: &Path, silencioso: bool) -> io::Res
         return Err(e);
     }
     for p in [destino.menu.join(ATALHO), destino.area.join(ATALHO)] {
-        let _ = fs::remove_file(p);
+        if atalho_do_programa(&p) { let _ = fs::remove_file(p); }
     }
     apagar_chave(HKCU, &destino.chave);
     for (nome, _) in ARQUIVOS { let _ = fs::remove_file(destino.programa.join(nome)); }
@@ -459,6 +463,15 @@ unsafe fn soltar(obj: Objeto) {
 }
 
 /// Atalho para o programa com o AppUserModelID dele.
+// O atalho aponta para o programa instalado? O .lnk guarda o caminho do alvo (em ANSI e em UTF-16), e o nome do exe
+// basta: o atalho do HTML aponta para o navegador e leva o nome do .html.
+fn atalho_do_programa(lnk: &Path) -> bool {
+    let Ok(bytes) = fs::read(lnk) else { return false };
+    let largo: Vec<u8> = EXE.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let tem = |agulha: &[u8]| bytes.windows(agulha.len()).any(|w| w.eq_ignore_ascii_case(agulha));
+    tem(EXE.as_bytes()) || tem(&largo)
+}
+
 fn criar_atalho(lnk: &Path, exe: &Path, pasta: &Path) -> io::Result<()> {
     let falha = |o: &str| io::Error::other(format!("não foi possível criar o atalho {} ({o})", lnk.display()));
     if let Some(p) = lnk.parent() { fs::create_dir_all(p)?; }
@@ -541,6 +554,27 @@ mod testes {
             sobras: vec![base.join("temp"), base.join("Programs").join(PASTA_SOBRAS)],
             tentativas: 4,
         }
+    }
+
+    // auditoria externa de 15/12/2026, achado 08: o atalho do HTML (criar-atalho.cmd) também se chama "Tarja Livre";
+    // instalar não escreve por cima dele, e desinstalar só apaga o atalho que aponta para o programa instalado
+    #[test]
+    fn atalho_alheio_com_o_mesmo_nome_fica() {
+        let d = destino_de_teste("alheio");
+        let base = d.programa.parent().unwrap().parent().unwrap().to_path_buf();
+        let origem = base.join("baixado").join("TarjaLivre-9.9.9.exe");
+        fs::create_dir_all(origem.parent().unwrap()).unwrap();
+        fs::write(&origem, b"programa novo").unwrap();
+        fs::create_dir_all(&d.area).unwrap();
+        let alheio = b"atalho do HTML: TarjaLivre-1.2.3.html".to_vec();
+        fs::write(d.area.join(ATALHO), &alheio).unwrap();
+        instalar(&d, &origem).unwrap();
+        assert_eq!(fs::read(d.area.join(ATALHO)).unwrap(), alheio, "instalar não troca o atalho alheio");
+        assert!(d.menu.join(ATALHO).exists());
+        desinstalar(&d, &origem, true).unwrap();
+        assert_eq!(fs::read(d.area.join(ATALHO)).unwrap(), alheio, "desinstalar não apaga o atalho alheio");
+        assert!(!d.menu.join(ATALHO).exists(), "o atalho do programa sai");
+        apagar_teste(&d);
     }
 
     // instala, atualiza e desinstala em pastas e chave próprias do teste (a chave de teste é apagada no fim)

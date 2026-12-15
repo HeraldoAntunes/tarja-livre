@@ -22,12 +22,12 @@ Sugere CPF, e-mail, telefone e nomes da sua lista, e refaz cada página como ima
 </p>
 
 > [!WARNING]
-> **Aviso de segurança (15/12/2026).** Na versão 1.2.3 há dois defeitos achados numa auditoria externa:
-> em documentos com páginas muito parecidas (formulários, fichas), uma página pode sair no PDF salvo com a imagem e a
-> tarja de outra página, mesmo que a tela mostrasse tudo certo; e um e-mail com acento ou apóstrofo antes do @ pode ser
-> coberto só em parte. **Não use a 1.2.3 em documentos sensíveis até sair a 1.2.4.** Se você já compartilhou PDFs
-> tarjados por ela, abra cada um e compare **página por página** com o original: cada página tem de ser a certa, com
-> as tarjas no lugar certo e nenhum pedaço de e-mail legível. PDF de uma página só não sofre o primeiro defeito.
+> **Aviso de segurança (15/12/2026): atualize para a 1.2.4.** Na versão 1.2.3 havia dois defeitos, achados numa
+> auditoria externa e corrigidos na 1.2.4: em documentos com páginas muito parecidas (formulários, fichas), uma página
+> podia sair no PDF salvo com a imagem e a tarja de outra página; e um e-mail com acento ou apóstrofo antes do @ podia
+> ser coberto só em parte. Se você já compartilhou PDFs tarjados pela 1.2.3, abra cada um e compare **página por
+> página** com o original: cada página tem de ser a certa, com as tarjas no lugar certo e nenhum pedaço de e-mail
+> legível. PDF de uma página só não sofre o primeiro defeito.
 
 <p align="center">
   <a href="https://github.com/HeraldoAntunes/tarja-livre/releases/latest"><b>⬇ Baixar o Tarja Livre</b></a>
@@ -47,14 +47,14 @@ as tarjas, então o texto coberto deixa de existir no arquivo novo. O documento 
 
 ## Qual arquivo baixar
 
-Os arquivos abaixo são os da versão mais nova (versão 1.2.3), na [página de versões](https://github.com/HeraldoAntunes/tarja-livre/releases/latest).
+Os arquivos abaixo são os da versão mais nova (versão 1.2.4), na [página de versões](https://github.com/HeraldoAntunes/tarja-livre/releases/latest).
 
 | Para quê | Baixar |
 |---|---|
-| **Windows: janela própria, se instala sozinho, já com OCR** | [**Instalar-TarjaLivre-1.2.3.zip**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.3/Instalar-TarjaLivre-1.2.3.zip) (cerca de 5 MB; extraia e abra o `.exe`) |
-| Usar em qualquer sistema, sem instalar nada: abre no navegador | [**TarjaLivre-1.2.3.html**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.3/TarjaLivre-1.2.3.html) (cerca de 2 MB) |
-| Também ler PDF digitalizado (OCR, sem internet) | [TarjaLivre-OCR-1.2.3.html](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.3/TarjaLivre-OCR-1.2.3.html) (cerca de 8 MB) |
-| Atalho com o ícone do Tarja para o arquivo HTML (o .exe cria o dele ao instalar) | [Criar-atalho-TarjaLivre.cmd](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.3/Criar-atalho-TarjaLivre.cmd) (opcional; veja abaixo) |
+| **Windows: janela própria, se instala sozinho, já com OCR** | [**Instalar-TarjaLivre-1.2.4.zip**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/Instalar-TarjaLivre-1.2.4.zip) (cerca de 5 MB; extraia e abra o `.exe`) |
+| Usar em qualquer sistema, sem instalar nada: abre no navegador | [**TarjaLivre-1.2.4.html**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/TarjaLivre-1.2.4.html) (cerca de 2 MB) |
+| Também ler PDF digitalizado (OCR, sem internet) | [TarjaLivre-OCR-1.2.4.html](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/TarjaLivre-OCR-1.2.4.html) (cerca de 8 MB) |
+| Atalho com o ícone do Tarja para o arquivo HTML (o .exe cria o dele ao instalar) | [Criar-atalho-TarjaLivre.cmd](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/Criar-atalho-TarjaLivre.cmd) (opcional; veja abaixo) |
 | Conferir se o arquivo é legítimo | `SHA256SUMS.txt`, na mesma [página da versão](https://github.com/HeraldoAntunes/tarja-livre/releases/latest) |
 
 A versão HTML é um arquivo só: baixe, abra com dois cliques e pronto. Dá para levar num pendrive ou guardar na rede da escola.
@@ -95,11 +95,12 @@ Versões anteriores ficam na [página de versões](https://github.com/HeraldoAnt
 4. **Procurar dados pessoais**, no topo do painel da direita (ou **Procurar em todos os arquivos**), sugere CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH,
    e-mail, telefone e CEP. Nomes e endereços entram pela lista **Nomes e outros termos**. Clique numa sugestão (na
    lista ou na página) para ver onde ela está e aceite as certas no botão que aparece junto dela.
-5. Se quiser, ponha o **carimbo LGPD**, com a data e o SHA-256 do original, e um texto dentro das tarjas, como
+5. Se quiser, ponha o **carimbo** ("Tarjado com o Tarja Livre", com a data e o SHA-256 do original) e um texto dentro das tarjas, como
    "dado pessoal omitido".
 6. Passe por todas as páginas, marque **Revisei todas as páginas** e clique em **Salvar PDF tarjado**. Antes de
    terminar, o programa lê de novo o PDF gerado e só salva se não sobrar nenhum caractere de texto nas páginas.
-7. O arquivo sai como `nome-tarjado.pdf`, com uma folha de conferência no fim (opcional). Abra e confira antes de
+7. O arquivo sai como `documento-tarjado.pdf` (nome neutro; na caixa **Salvar como** dá para trocar), com uma folha de
+   conferência no fim (opcional). Abra e confira antes de
    compartilhar.
 
 Passo a passo com detalhes no [Guia de uso](docs/GUIA-DE-USO.md).
@@ -114,7 +115,7 @@ certutil -hashfile TarjaLivre-x.y.z.html SHA256
 ## Como é
 | Sugestões de CPF, RG, e-mail, telefone e CEP | Tarjado, com o carimbo, em três arquivos abertos |
 |---|---|
-| ![Declaração de exemplo com as sugestões em laranja sobre CPF, RG, e-mail, telefone e CEP](docs/img/sugestoes.png) | ![A mesma declaração com as tarjas pretas, a assinatura coberta e o carimbo LGPD](docs/img/tarjado.png) |
+| ![Declaração de exemplo com as sugestões em laranja sobre CPF, RG, e-mail, telefone e CEP](docs/img/sugestoes.png) | ![A mesma declaração com as tarjas pretas, a assinatura coberta e o carimbo](docs/img/tarjado.png) |
 
 **O PDF salvo:** cada página é uma imagem, sem o texto que estava embaixo das tarjas.
 
@@ -138,7 +139,7 @@ Todos os documentos das imagens são de exemplo, com dados fictícios.
   inteira, caneta** em três espessuras, borracha, **Mão** para andar pela página,
   Desfazer e Refazer, ampliação até 300%; texto opcional dentro das tarjas.
 - **Vários PDFs de uma vez**, cada um na sua aba, com a sua conferência; procura em todos de uma vez.
-- **Carimbo LGPD** editável e arrastável, com a data e o SHA-256 do original.
+- **Carimbo** editável e arrastável ("Tarjado com o Tarja Livre"), com a data e o SHA-256 do original.
 - **SHA-256** do original e do PDF salvo, para conferir de onde veio cada arquivo.
 - **Folha de conferência** no fim do PDF: data, tarjas por página, tipos procurados, quantos termos da lista e quantas
   páginas lidas por OCR, sem mostrar nada do que foi coberto, e o resultado da conferência automática (0 caracteres).

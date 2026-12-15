@@ -121,7 +121,8 @@ de uma sugestão descartada continua legível no PDF.
 Em **Texto nas tarjas**, escreva, se quiser, algo como "dado pessoal omitido": vai no meio de cada tarja retangular,
 quando couber.
 
-Marque **Pôr carimbo LGPD**, edite o texto e arraste o carimbo na página. Ele pode ir em todas as páginas ou numa
+Marque **Pôr carimbo**, edite o texto (o padrão é "Tarjado com o Tarja Livre", que não promete conformidade com a
+LGPD) e arraste o carimbo na página. Ele pode ir em todas as páginas ou numa
 só, com a data e o SHA-256 do original. Com vários arquivos abertos, o carimbo vale para todos; mudar o carimbo pede
 nova conferência dos outros arquivos.
 
@@ -134,7 +135,8 @@ nova conferência dos outros arquivos.
    pasta e o nome; nos outros navegadores, o PDF vai para a pasta de downloads. Cancelar a caixa não grava nada.
    Antes de terminar, o programa lê de novo o PDF gerado e só salva se não sobrar
    nenhum caractere de texto nas páginas refeitas; o resultado aparece no painel e na folha. O arquivo sai como
-   `nome-tarjado.pdf`. Com vários arquivos, **Ir para o próximo arquivo** leva ao que falta salvar.
+   `documento-tarjado.pdf`, um nome neutro que não repete o do original (na caixa **Salvar como** dá para trocar). Com
+   vários arquivos, **Ir para o próximo arquivo** leva ao que falta salvar.
 5. Abra o PDF salvo e confira mais uma vez antes de compartilhar.
 
 O PDF salvo tem cada página como imagem: o texto coberto não existe mais no arquivo, mas também não dá para

@@ -251,7 +251,8 @@ const PADROES = {
   cnpj: /(?<![\d.\/-])\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?![\d\/-]|\.\d)/g,
   // RG muda de formato em cada estado: só o formato com pontos e traço, ou o número logo depois da palavra
   rg: /(?<![\d.-])\d{1,2}\.\d{3}\.\d{3}-?[\dXx](?![\d-]|\.\d)|(?:\bRG|\bR\.G\.|\bIdentidade|\bC\.I\.)\s*(?:n[ºo°.]*\s*)?[:\-]?\s*(\d[\d.\-\/xX]{4,16}\d|\d[\d.\-\/]{4,16}[xX])/gi,
-  email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g,
+  // aceita letra com acento e apóstrofo, que o endereço comum não tem: o achado com elas pede conferência (EMAIL_COMUM)
+  email: /[\p{L}\p{N}._%+'’-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
   // exige separador entre as metades do número para não pegar qualquer sequência de dígitos
   telefone: /(?<![\d])(?:\+?55[\s.-]?)?(?:\(\d{2}\)\s?|\d{2}[\s.-])?(?:9[\s.]?)?\d{4}[\s.-]\d{4}(?!\d)/g,
   cep: /(?<![\d.\/-])\d{2}\.?\d{3}-\d{3}(?![\d-])/g,
@@ -703,6 +704,16 @@ function desgirar(k, ang) {
 // termos (opcional): { lista, palavraInteira, semAcento }, a lista de nomes e endereços do usuário.
 // Um achado só é descartado se estiver inteiro dentro de outro (um CPF não vira também telefone). Se só encostar
 // num já achado, entra também: o nome "Ana" no começo de um e-mail não pode impedir que o e-mail inteiro seja tarjado.
+// O e-mail vai até o espaço ou a pontuação que separa palavras; o ponto final da frase fica de fora.
+const EMAIL_COMUM = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/;
+const SEPARA = /[\s()<>\[\]{}"«»,;:|\/]/;
+function bordaDaPalavra(texto, ini, fim) {
+  while (ini > 0 && !SEPARA.test(texto[ini - 1])) ini--;
+  while (fim < texto.length && !SEPARA.test(texto[fim])) fim++;
+  while (fim > ini && /[.!?'’]/.test(texto[fim - 1])) fim--;
+  return [ini, fim];
+}
+
 function dentroDeOutro(tomados, ini, fim) {
   return tomados.some(([a, b]) => ini >= a && fim <= b);
 }
@@ -741,11 +752,18 @@ export function procurar(pedacosPagina, tipos = Object.keys(TIPOS), medir = null
         ini = ini + m[0].lastIndexOf(m[1]);
         fim = ini + m[1].length;
       }
-      const trecho = texto.slice(ini, fim);
       if (CONFERIR[tipo] && !CONFERIR[tipo](procuravel.slice(ini, fim))) continue;
+      let revisar;
+      if (tipo === 'email') {
+        // a letra que o padrão não conhece (acento, apóstrofo) cortava o endereço, e o começo ficava à mostra sem
+        // aviso (auditoria externa de 15/12/2026, achado 02): a sugestão vai até a borda da palavra e pede conferência
+        const [a, b] = bordaDaPalavra(texto, ini, fim);
+        if (a !== ini || b !== fim || !EMAIL_COMUM.test(texto.slice(a, b))) [ini, fim, revisar] = [a, b, 'borda'];
+      }
+      const trecho = texto.slice(ini, fim);
       if (dentroDeOutro(tomados, ini, fim)) continue;
       tomados.push([ini, fim]);
-      achados.push({ tipo, ini, fim, trecho, caixas: caixas(pedacos, origem, ini, fim, medir) });
+      achados.push({ tipo, ini, fim, trecho, caixas: caixas(pedacos, origem, ini, fim, medir), ...(revisar && { revisar }) });
     }
   }
   return achados.sort((a, b) => a.ini - b.ini);

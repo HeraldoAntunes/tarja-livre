@@ -302,3 +302,21 @@ test('procura e camadaEstranha: "εvα" é achado como Eva e pede conferência; 
   for (const s of ['5 μm', '252 μS/cm', '2 μmol/L', 'Δt = 2 s', 'πr²'])
     assert.equal(camadaEstranha([{ str: s }]), false, s);
 });
+
+// auditoria externa de 15/12/2026, achado 02: o e-mail com acento ou apóstrofo antes do @ saía tarjado só em parte,
+// sem "confira" ("campo'" e "joã" ficavam à vista). Agora a sugestão vai até a borda da palavra e pede conferência.
+test('e-mail com acento ou apóstrofo: a sugestão cobre a palavra inteira e pede conferência', () => {
+  for (const [str, email] of [
+    ["Contato: campo'arquivo@exemplo.test fim", "campo'arquivo@exemplo.test"],
+    ['Contato: joão.silva@exemplo.test fim', 'joão.silva@exemplo.test'],
+    ['Contato: maria@exemplo.tést.', 'maria@exemplo.tést'],
+  ]) {
+    const [a, ...resto] = procurar([linha(str)], ['email']);
+    assert.equal(resto.length, 0, str);
+    assert.equal(a?.trecho, email, str);
+    assert.equal(a.revisar, 'borda', str + ': pede conferência');
+  }
+  const [comum] = procurar([linha('Contato: (maria@exemplo.test).')], ['email']);
+  assert.equal(comum.trecho, 'maria@exemplo.test', 'parênteses e ponto final não entram');
+  assert.equal(comum.revisar, undefined, 'endereço comum não pede conferência');
+});

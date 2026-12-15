@@ -98,7 +98,8 @@ for ($i = 0; $i -lt 80 -and -not $id; $i++) {
   }
 }
 
-$nome = if ($html.Name -like 'TarjaLivre-OCR*') { 'Tarja Livre com OCR' } else { 'Tarja Livre' }
+# nome diferente do atalho do programa instalado, que desinstalar apaga (auditoria externa de 15/12/2026, achado 08)
+$nome = if ($html.Name -like 'TarjaLivre-OCR*') { 'Tarja Livre com OCR (navegador)' } else { 'Tarja Livre (navegador)' }
 $destinos = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))
 $sh = New-Object -ComObject WScript.Shell
 foreach ($d in $destinos) {

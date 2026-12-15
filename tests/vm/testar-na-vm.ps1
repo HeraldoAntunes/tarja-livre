@@ -87,6 +87,8 @@ try {
       # os e2e da lista (-Testes), com o node.exe portátil copiado para a rodada (o convidado não tem Node)
       $copia = Join-Path $base 'rodada'; Copy-Item -Recurse (Join-Path $entrada 'teste') $copia
       $env:TARJA_EXE = $exe
+      # PDFs de entrada gerados no host (o convidado não tem Python): o e2e_auditoria3 usa e deixa a conferência para o host
+      if (Test-Path (Join-Path $copia 'pdfs')) { $env:TARJA_PDFS = Join-Path $copia 'pdfs' }
       foreach ($t in $Testes.Split(',')) {
         $log = Join-Path $saida "$t.log"
         $p = Start-Process (Join-Path $copia 'ferramentas-teste\node.exe') -ArgumentList "`"$(Join-Path $copia "tests\$t.mjs")`"", "`"$(Join-Path $saida "capturas-$t")`"" `
@@ -94,7 +96,7 @@ try {
         $fim = (Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' '
         anotar "$t dentro do exe" ($p.ExitCode -eq 0) "saída $($p.ExitCode): $fim"
       }
-      Remove-Item Env:TARJA_EXE
+      Remove-Item Env:TARJA_EXE, Env:TARJA_PDFS -ErrorAction SilentlyContinue
     }
     'a' {
       # A1-A4 na conta do convidado (descartável): a anterior instalada, a nova por cima pela pergunta, desinstalar

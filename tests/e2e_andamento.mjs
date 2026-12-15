@@ -134,7 +134,7 @@ await n.js(`window.__salvo = null; window.showSaveFilePicker = async (o) => { wi
     write: async (b) => partes.push(b), close: async () => { window.__salvo = new Blob(partes); } }) }; }`);
 await n.clicar('btSalvar');
 await n.ate(`!!window.__salvo`, 'gravar no lugar escolhido', 120000);
-assert.equal(await n.js('window.__sugerido'), 'Contrato de Fulano de Teste-tarjado.pdf', 'nome sugerido na caixa');
+assert.equal(await n.js('window.__sugerido'), 'documento-tarjado.pdf', 'nome sugerido na caixa: neutro, sem o nome do original');
 assert.equal(await n.js(`window.__salvo.slice(0, 5).text()`), '%PDF-', 'o lugar escolhido recebeu um PDF');
 assert.ok(await n.js('window.__salvo.size') > 10000, 'PDF inteiro');
 await n.ate(`/salvo como escolhido\.pdf/.test(document.getElementById('aviso').textContent)`, 'aviso com o nome escolhido');

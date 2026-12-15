@@ -5,6 +5,31 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## Não publicado
 
+## [1.2.4] - 2026-12-15
+
+Correções da auditoria externa de 15/12/2026. **Quem usou a 1.2.3 em documento com mais de uma página deve
+conferir o PDF tarjado página por página** (veja o aviso no topo do README).
+
+### Corrigido
+- **Página com a tarja de outra:** em documentos com páginas parecidas (formulários, fichas), uma página podia sair no
+  PDF salvo com a imagem de outra página, e com a tarja dela, mesmo com a prévia certa. Cada página agora entra no
+  PDF com a sua própria imagem, e o programa confere, antes de salvar, que o PDF tem uma imagem para cada página.
+- **E-mail com acento ou apóstrofo:** a sugestão cobria só o fim do endereço ("joão.silva@..." deixava "joã" à vista).
+  Agora vai até a borda da palavra e pede conferência ("confira") quando o endereço tem letra fora do comum.
+- **Download comum:** quando o PDF vai como download (sem a caixa "Salvar como"), o aviso diz que ele foi enviado
+  para download e pede para conferir se chegou; as tarjas continuam guardadas para recuperar.
+- **Procurar de novo:** desmarcar uma sugestão depois de repetir a procura não valia, e "Aceitar marcadas" aplicava
+  todas. Agora vale a marcação que aparece na lista.
+- **Título da aba:** não leva mais o nome do arquivo (o navegador guarda o título no perfil).
+- **Folha de conferência:** não repete o texto escrito nas tarjas (o que não coubesse na tarja aparecia ali) e explica
+  que o SHA-256 do original liga a cópia ao original.
+- **Nome do PDF salvo:** sai como `documento-tarjado.pdf`, sem repetir o nome do original (que costuma ter o nome da
+  pessoa e fica guardado no histórico de downloads do navegador). Na caixa "Salvar como" dá para trocar.
+- **Carimbo:** o texto padrão passa a ser "Tarjado com o Tarja Livre em DD/MM/AAAA", sem dizer que o documento está
+  "conforme a LGPD": o programa ajuda a tarjar, mas não garante conformidade jurídica. A opção virou "Pôr carimbo".
+- **Atalhos:** o atalho do HTML passa a se chamar "Tarja Livre (navegador)"; instalar e desinstalar o programa não
+  mexem mais num atalho de mesmo nome que não seja o do programa.
+
 ## [1.2.3] - 2026-11-06
 
 ### Pedidos do professor depois de usar a Tarja (04/11/2026)

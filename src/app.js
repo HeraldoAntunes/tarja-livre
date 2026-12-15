@@ -26,7 +26,9 @@ const MAX_LADO_PX = 12000;
 const MAX_LADO_PT = 14400;  // maior lado de página que o PDF salvo aceita
 const MAX_AREA_PX = 36e6;  // folha A0 ainda sai a 150 ppp
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
-const TEXTO_CARIMBO = 'Documento com dados pessoais tarjados\nconforme a LGPD (Lei nº 13.709/2018)';
+// texto neutro, sem prometer conformidade com a LGPD, que o programa não garante (auditoria externa de 15/12/2026, achado
+// 12; decisão do professor em 15/12/2026). Com a data ligada, ela entra na mesma linha: "... em 15/12/2026".
+const TEXTO_CARIMBO = 'Tarjado com o Tarja Livre';
 const COR_CARIMBO = '#1e3a8a';
 
 const $ = (id) => document.getElementById(id);
@@ -134,7 +136,7 @@ function gravarAndamento() {
   tempoAndamento = null;
   if (!el.guardarAndamento.checked) return filaAndamento;
   const fotos = docs.map((d) => [d.hash, d.andamentoPendente ? null
-    : d.salvo || !d.paginas.some((p) => p.marcas.length) ? 'apagar'
+    : (d.salvo && !d.baixado) || !d.paginas.some((p) => p.marcas.length) ? 'apagar'
       : { quando: Date.now(), paginas: d.paginas.map((p) => ({ vista: p.vista, marcas: p.marcas.map(marcaSoGeometria) })) }]);
   return naFila(() => noAndamento('readwrite', (s) => {
     for (const [hash, foto] of fotos) {
@@ -464,7 +466,8 @@ async function ativar(d) {
   }
   el.nomeArquivo.textContent = doc.nome;
   mostrarAndamento();
-  document.title = doc.nome + ' - Tarja Livre';
+  // o título não leva o nome do arquivo: o navegador guarda o título da aba no perfil (auditoria de 15/12, 04)
+  document.title = 'Tarja Livre';
   el.infoPaginas.textContent = String(doc.paginas.length);
   el.infoHash.textContent = doc.hash;
   el.vazio.hidden = true;
@@ -839,7 +842,10 @@ function dataHoje() {
 
 function linhasCarimbo() {
   const linhas = carimbo.texto.split('\n').map((l) => l.trimEnd()).filter((l, k, a) => l || k < a.length - 1);
-  if (carimbo.comData) linhas.push('Tarjado em ' + dataHoje());
+  if (carimbo.comData) {
+    if (linhas.length && linhas[linhas.length - 1] === TEXTO_CARIMBO) linhas[linhas.length - 1] += ' em ' + dataHoje();
+    else linhas.push('Tarjado em ' + dataHoje());
+  }
   if (carimbo.comHash && doc) {
     linhas.push('SHA-256 do original:');
     linhas.push(doc.hash.slice(0, 32));
@@ -1588,6 +1594,7 @@ const TEXTO_NOTA = {
   curta: 'confira: a tarja pode ter ficado curta; veja se alguma letra do dado ficou à mostra ao lado dela',
   cresceu: 'confira: a tarja cresceu até as letras da imagem e pode cobrir letras vizinhas',
   ajustada: 'confira: a tarja foi para as letras da imagem embaixo da camada de texto; veja se são mesmo o dado; ' + OUTRO_PONTO,
+  borda: 'confira: o endereço tem letra fora do comum (acento, apóstrofo) ou encosta em outras letras; veja se ele inteiro ficou coberto',
 };
 
 // Procura num arquivo (na tela ou não). Para no meio, sem estragar nada, se o arquivo for fechado.
@@ -1658,7 +1665,7 @@ async function procurarEm(d, tipos, progresso, termos = null) {
         const novas = ajustes.flatMap((j) => j.caixas);
         // o texto visível continua tarjado; a tarja ajustada à imagem vai junto
         a.caixas = visivel ? [...a.caixas, ...novas.filter((n) => !a.caixas.some((k) => k.x === n.x && k.y === n.y && k.w === n.w && k.h === n.h))] : novas;
-        a.revisar = visivel ? 'imagem' : NOTAS_TINTA.find((n) => ajustes.some((j) => j.nota === n));
+        a.revisar = (visivel ? 'imagem' : NOTAS_TINTA.find((n) => ajustes.some((j) => j.nota === n))) || a.revisar;
       }
     }
     // o que o OCR leu no desenho sem a camada vira sugestão, menos o que a camada já cobre no mesmo lugar
@@ -1687,6 +1694,8 @@ async function procurarEm(d, tipos, progresso, termos = null) {
     if (vazia) semTexto++;
     const tarjas = tarjasDa(d, i);
     p.sugestoes = achados.filter((a) => !a.caixas.every((k) => coberta(k, tarjas)));
+    // número próprio de cada sugestão: a lista se refaz quando a procura se repete, mesmo com os mesmos achados
+    for (const a of p.sugestoes) a.serie = ++serieSugestao;
   });
   d.procurou = tipos;
   d.termosProcurados = termos?.lista?.length || 0;  // só a quantidade: os termos são dado pessoal
@@ -1779,6 +1788,7 @@ async function procurarArquivos(lista) {
 // Todas as sugestões pendentes do arquivo, com página, tipo e o trecho achado. O trecho só aparece aqui, na tela:
 // não vai para a folha de conferência nem é guardado em lugar nenhum.
 const MAX_LINHAS_LISTA = 300;
+let serieSugestao = 0;
 let assinaturaLista = '';
 
 function sugestoesPendentes() {
@@ -1795,7 +1805,9 @@ function notaDa(sg) {
 function montarListaSugestoes() {
   const todas = sugestoesPendentes();
   // só remonta quando a lista muda: navegar entre páginas não perde a rolagem nem as marcações
-  const assinatura = docs.indexOf(doc) + ':' + todas.map(({ sg, i }) => i + (sg.desmarcada ? '-' : '+')
+  // o número da sugestão entra na assinatura: procurar de novo trazia sugestões iguais, a lista não se refazia, e as
+  // caixas continuavam ligadas às da procura anterior (auditoria externa de 15/12/2026, achado 05)
+  const assinatura = docs.indexOf(doc) + ':' + todas.map(({ sg, i }) => sg.serie + '#' + i + (sg.desmarcada ? '-' : '+')
     + (sg.conferida ? 'v' : '') + sg.trecho).join('|');
   if (assinatura === assinaturaLista) return;
   assinaturaLista = assinatura;
@@ -2044,9 +2056,11 @@ function descartar() {
 }
 
 // ---------- salvar ----------
+// Nome neutro: o nome do original costuma ter o nome da pessoa, e o navegador guarda o nome dos downloads no perfil
+// (auditoria externa de 15/12/2026, achado 04; decisão do professor em 15/12/2026). No "Salvar como" dá para renomear.
+const NOME_SAIDA = 'documento-tarjado.pdf';
 function nomeSaida() {
-  const limpo = doc.nome.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'documento';
-  return limpo + '-tarjado.pdf';
+  return NOME_SAIDA;
 }
 
 function contarMarcas(p) {
@@ -2104,7 +2118,7 @@ function folhaConferencia(pdf, formato, quando, letras) {
   y += 4;
   escrever(`Gerada pelo Tarja Livre ${VERSAO} em ${quando}.`);
   y += 6;
-  escrever('SHA-256 do PDF original', 10.5, true);
+  escrever('SHA-256 do PDF original (liga esta cópia ao original: quem tem o original consegue conferir)', 10.5, true);
   pdf.setFont('courier', 'normal');
   pdf.setFontSize(9.5);
   pdf.text(doc.hash, M, y);
@@ -2127,7 +2141,8 @@ function folhaConferencia(pdf, formato, quando, letras) {
   if (semTexto) escrever(`Páginas sem texto (procura automática não se aplica): ${semTexto}.`);
   const lidasOcr = doc.paginas.filter((p) => p.ocr).length;
   if (lidasOcr) escrever(`Páginas digitalizadas lidas por OCR: ${lidasOcr} (o texto reconhecido não fica neste arquivo).`);
-  escrever(rotuloTarja ? `Texto nas tarjas: "${rotuloTarja}".` : 'Texto nas tarjas: nenhum.');
+  // o texto em si não vai para a folha: o que não coube na tarja aparecia aqui inteiro e pesquisável (auditoria de 15/12, 12)
+  escrever(rotuloTarja ? 'Texto nas tarjas: sim (o texto não é repetido nesta folha).' : 'Texto nas tarjas: nenhum.');
   escrever(`Carimbo: ${carimbo.ativo ? (carimbo.todas ? 'em todas as páginas' : 'na página ' + (carimbo.pagina + 1)) : 'não'}.`);
   escrever('Revisão: quem salvou confirmou ter visto e revisado todas as páginas.');
   escrever(`Conferência automática: antes de terminar, o Tarja Livre leu de novo as ${doc.paginas.length} página(s) ` +
@@ -2212,14 +2227,19 @@ async function salvar() {
       const orient = p.w > p.h ? 'l' : 'p';
       if (!pdf) pdf = new jsPDF({ unit: 'pt', format: [p.w, p.h], orientation: orient, compress: true });
       else pdf.addPage([p.w, p.h], orient);
-      pdf.addImage(img, formato.toUpperCase(), 0, 0, p.w, p.h, undefined, 'FAST');
+      // nome próprio por página: sem nome, o jsPDF reconhece a imagem por um resumo de parte dos bytes e reaproveitava
+      // a imagem de outra página quase igual, com a tarja dela (auditoria externa de 15/12/2026, achado 01)
+      pdf.addImage(img, formato.toUpperCase(), 0, 0, p.w, p.h, 'pagina-' + (i + 1), 'FAST');
       c.width = c.height = 0;  // devolve a memória da imagem antes da próxima página
     }
     const agora = new Date();
     const quando = agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     // conferência automática: relê as páginas geradas, antes da folha, e recusa salvar se sobrar texto extraível
     el.btSalvar.textContent = 'Conferindo o PDF gerado...';
-    const antes = await contarTexto(new Uint8Array(pdf.output('arraybuffer')), doc.paginas.length);
+    const gerado = new Uint8Array(pdf.output('arraybuffer'));
+    const imagens = imagensNoPdf(gerado);
+    if (imagens !== doc.paginas.length) throw new ErroImagens(imagens);
+    const antes = await contarTexto(gerado, doc.paginas.length);
     if (antes !== 0) throw new ErroConferencia(antes);
     conferirOrigem();
     if (el.folha.checked) folhaConferencia(pdf, formato, quando, antes);
@@ -2231,17 +2251,25 @@ async function salvar() {
     conferirOrigem();
     const nomeFinal = await gravar(destino, bytes);
     origem.salvo = true;
-    esquecerAndamento(origem.hash);
+    // no download comum o programa não sabe se o arquivo chegou (o navegador pode cancelar e a tela dizia "salvo"):
+    // o andamento fica guardado; só o "Salvar como", que espera a gravação terminar, o apaga (auditoria de 15/12, 03)
+    origem.baixado = !destino;
+    if (destino) esquecerAndamento(origem.hash);
+    else agendarAndamento();
     origem.hashSaida = hashSaida;
     origem.conferencia = `Conferido: o PDF salvo foi lido de novo e tem 0 caracteres de texto nas ${origem.paginas.length} página(s) refeitas.`;
     el.barraProgresso.style.width = '100%';
     const faltam = docs.filter((d) => !d.hashSaida).length;
-    avisar('PDF salvo como ' + nomeFinal + '. Abra e confira antes de compartilhar.' +
+    avisar((destino ? 'PDF salvo como ' + nomeFinal + '. Abra e confira antes de compartilhar.'
+      : 'PDF enviado para download como ' + nomeFinal + '. Confira se ele chegou à pasta de downloads e abra antes de ' +
+        'compartilhar; as tarjas ficam guardadas neste computador até você salvar de novo ou fechar sem salvar.') +
       (faltam ? ` Falta(m) ${faltam} arquivo(s).` : ''), true);
   } catch (e) {
     console.warn('falha ao salvar', e);
     avisar(e instanceof ErroTroca
       ? 'O documento na tela mudou durante o salvamento: nada foi gravado. Salve de novo.'
+      : e instanceof ErroImagens
+      ? `O PDF gerado tinha ${e.imagens} imagem(ns) para ${doc.paginas.length} página(s): por segurança, nada foi salvo. Relate o problema.`
       : e instanceof ErroConferencia
       ? `O PDF gerado ainda tinha ${e.letras} caractere(s) de texto: por segurança, nada foi salvo. Relate o problema.`
       : e instanceof ErroGravar
@@ -2258,6 +2286,26 @@ async function salvar() {
 
 class ErroGravar extends Error {}
 class ErroTroca extends Error {}
+class ErroImagens extends Error {
+  constructor(imagens) {
+    super('imagens no PDF gerado: ' + imagens);
+    this.imagens = imagens;
+  }
+}
+
+// Quantas imagens o PDF gerado tem (cada página refeita é uma imagem; a folha de conferência não tem nenhuma). Conta o
+// "/Subtype /Image" dos dicionários, que o jsPDF não comprime: uma página que reaproveitasse a imagem de outra
+// deixaria a conta menor que o número de páginas.
+function imagensNoPdf(bytes) {
+  const alvo = [...'/Subtype /Image'].map((c) => c.charCodeAt(0));
+  let n = 0;
+  for (let i = bytes.indexOf(alvo[0]); i !== -1 && i <= bytes.length - alvo.length; i = bytes.indexOf(alvo[0], i + 1)) {
+    let k = 1;
+    while (k < alvo.length && bytes[i + k] === alvo[k]) k++;
+    if (k === alvo.length) n++;
+  }
+  return n;
+}
 
 // Em computador lento um PDF grande leva minutos: a partir da 3ª página, a média por página dá o tempo que falta
 // (o "travou?" vira "faltam cerca de 6 min").
@@ -2363,6 +2411,10 @@ function atualizar() {
     : `O carimbo está na página ${carimbo.pagina + 1}. Marque de novo "Só numa página" para trazê-lo para cá.`;
   el.infoHashSaida.textContent = tem ? doc.hashSaida : '';
   el.infoHashSaida.hidden = el.rotuloHashSaida.hidden = !(tem && doc.hashSaida);
+  // depois de outra mudança, o código continua sendo o do último PDF gerado, e o rótulo diz isso
+  el.rotuloHashSaida.textContent = !tem || !doc.hashSaida ? '' : !doc.salvo
+    ? 'SHA-256 do último PDF gerado (houve mudança depois dele)'
+    : doc.baixado ? 'SHA-256 do PDF enviado para download' : 'SHA-256 do PDF salvo';
   el.infoConferido.textContent = tem && doc.salvo && doc.conferencia ? doc.conferencia : '';
   el.infoConferido.hidden = !el.infoConferido.textContent;
   el.btProcurar.disabled = !tem || procurando;

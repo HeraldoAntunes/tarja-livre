@@ -132,7 +132,8 @@ try {
   })()`);
   assert.equal(exameB[0], 2, 'B: a página e a folha');
   assert.match(exameB[1], /Carimbo: em todas as páginas/, 'folha de B registra o carimbo');
-  assert.match(exameB[1], /Texto nas tarjas: "omitido"/, 'folha de B registra o texto nas tarjas');
+  assert.match(exameB[1], /Texto nas tarjas: sim/, 'folha de B registra que há texto nas tarjas');
+  assert.doesNotMatch(exameB[1], /omitido/, 'o texto das tarjas não vai para a folha (auditoria de 15/12/2026, achado 12)');
   assert.ok(exameB[2] > 0 && exameB[3] > 0, `texto claro sobre a tarja preta (claros ${exameB[2]}, escuros ${exameB[3]})`);
   assert.ok(exameB[1].includes(createHashHex(b)), 'folha de B tem o SHA-256 do B original');
   assert.deepEqual((await abas()).map((x) => x[1]), ['a conferir', 'salvo', 'salvo']);
