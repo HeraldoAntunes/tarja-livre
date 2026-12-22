@@ -182,8 +182,8 @@ pub fn instalar(destino: &Destino, origem: &Path) -> io::Result<()> {
     // 1.2.3) fica como está (auditoria externa de 15/12/2026, achado 08)
     let area = destino.area.join(ATALHO);
     let menu = destino.menu.join(ATALHO);
-    let com_area = if area.exists() { atalho_do_programa(&area) } else { !atualizacao };
-    let com_menu = !menu.exists() || atalho_do_programa(&menu);
+    let com_area = if area.exists() { atalho_do_programa(&area, &exe) } else { !atualizacao };
+    let com_menu = !menu.exists() || atalho_do_programa(&menu, &exe);
     {
         let _com = Com::iniciar();
         if com_menu { criar_atalho(&menu, &exe, &destino.programa)?; }
@@ -219,7 +219,7 @@ pub fn desinstalar(destino: &Destino, atual: &Path, silencioso: bool) -> io::Res
         return Err(e);
     }
     for p in [destino.menu.join(ATALHO), destino.area.join(ATALHO)] {
-        if atalho_do_programa(&p) { let _ = fs::remove_file(p); }
+        if atalho_do_programa(&p, &destino.exe()) { let _ = fs::remove_file(p); }
     }
     apagar_chave(HKCU, &destino.chave);
     for (nome, _) in ARQUIVOS { let _ = fs::remove_file(destino.programa.join(nome)); }
@@ -371,8 +371,6 @@ extern "system" {
     fn RegSetValueExW(chave: isize, nome: *const u16, reservado: u32, tipo: u32, dados: *const u8, tam: u32) -> i32;
     fn RegDeleteTreeW(chave: isize, sub: *const u16) -> i32;
     fn RegCloseKey(chave: isize) -> i32;
-    fn RegGetValueW(chave: isize, sub: *const u16, valor: *const u16, flags: u32, tipo: *mut u32, dados: *mut u16,
-        tam: *mut u32) -> i32;
 }
 #[link(name = "shell32")]
 extern "system" {
@@ -434,7 +432,7 @@ pub fn ler_texto(raiz: isize, sub: &str, valor: &str) -> Option<String> {
     let (sub, valor) = (largo(sub), largo(valor));
     let mut buf = [0u16; 260];
     let mut tam = (buf.len() * 2) as u32;
-    let r = unsafe { RegGetValueW(raiz, sub.as_ptr(), valor.as_ptr(), 0x2, std::ptr::null_mut(), buf.as_mut_ptr(), &mut tam) };
+    let r = unsafe { crate::registro::RegGetValueW(raiz, sub.as_ptr(), valor.as_ptr(), 0x2, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut tam) };
     if r != 0 { return None; }
     Some(String::from_utf16_lossy(&buf[..(tam as usize / 2).min(buf.len()).saturating_sub(1)]))
 }
@@ -463,13 +461,45 @@ unsafe fn soltar(obj: Objeto) {
 }
 
 /// Atalho para o programa com o AppUserModelID dele.
-// O atalho aponta para o programa instalado? O .lnk guarda o caminho do alvo (em ANSI e em UTF-16), e o nome do exe
-// basta: o atalho do HTML aponta para o navegador e leva o nome do .html.
-fn atalho_do_programa(lnk: &Path) -> bool {
-    let Ok(bytes) = fs::read(lnk) else { return false };
-    let largo: Vec<u8> = EXE.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-    let tem = |agulha: &[u8]| bytes.windows(agulha.len()).any(|w| w.eq_ignore_ascii_case(agulha));
-    tem(EXE.as_bytes()) || tem(&largo)
+// O atalho aponta para o programa instalado? Compara o destino de verdade do .lnk (lido pelo ShellLink) com o caminho
+// do exe instalado. Procurar o nome do exe nos bytes do .lnk confundia um atalho de outro programa com "TarjaLivre.exe"
+// na descrição ou no caminho (auditoria externa, item 08). Sem conseguir ler o destino, não é do programa: fica.
+fn atalho_do_programa(lnk: &Path, exe: &Path) -> bool {
+    let Some(alvo) = destino_do_atalho(lnk) else { return false };
+    let norma = |p: &Path| p.display().to_string().replace('/', "\\").to_lowercase();
+    norma(&alvo) == norma(exe)
+}
+
+fn destino_do_atalho(lnk: &Path) -> Option<PathBuf> {
+    if !lnk.is_file() { return None; }
+    let _com = Com::iniciar();
+    unsafe {
+        let mut link: *mut c_void = std::ptr::null_mut();
+        if CoCreateInstance(&CLSID_SHELLLINK, std::ptr::null(), 1, &IID_ISHELLLINKW, &mut link) < 0 || link.is_null() {
+            return None;
+        }
+        let link = link as Objeto;
+        type Pedir = unsafe extern "system" fn(Objeto, *const Guid, *mut *mut c_void) -> i32;
+        let pedir: Pedir = metodo(link, 0);                                              // QueryInterface
+        let mut arquivo: *mut c_void = std::ptr::null_mut();
+        let mut alvo = None;
+        if pedir(link, &IID_IPERSISTFILE, &mut arquivo) >= 0 && !arquivo.is_null() {
+            let arquivo = arquivo as Objeto;
+            let carregar: unsafe extern "system" fn(Objeto, *const u16, u32) -> i32 = metodo(arquivo, 5);   // Load
+            if carregar(arquivo, largo(&lnk.display().to_string()).as_ptr(), 0) >= 0 {
+                let mut buf = [0u16; 1024];
+                let mut achado = [0u8; 600];                                             // WIN32_FIND_DATAW
+                let caminho: unsafe extern "system" fn(Objeto, *mut u16, i32, *mut u8, u32) -> i32 = metodo(link, 3);  // GetPath
+                if caminho(link, buf.as_mut_ptr(), buf.len() as i32, achado.as_mut_ptr(), 4) >= 0 {         // SLGP_RAWPATH
+                    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+                    if n > 0 { alvo = Some(PathBuf::from(String::from_utf16_lossy(&buf[..n]))); }
+                }
+            }
+            soltar(arquivo);
+        }
+        soltar(link);
+        alvo
+    }
 }
 
 fn criar_atalho(lnk: &Path, exe: &Path, pasta: &Path) -> io::Result<()> {
@@ -574,6 +604,33 @@ mod testes {
         desinstalar(&d, &origem, true).unwrap();
         assert_eq!(fs::read(d.area.join(ATALHO)).unwrap(), alheio, "desinstalar não apaga o atalho alheio");
         assert!(!d.menu.join(ATALHO).exists(), "o atalho do programa sai");
+        apagar_teste(&d);
+    }
+
+    // item 08 da auditoria: um atalho de verdade, de outro programa, com "TarjaLivre.exe" no caminho, não é o do
+    // programa: o destino do .lnk é que decide, e não o nome nos bytes
+    #[test]
+    fn atalho_de_outro_programa_com_o_nome_no_caminho_fica() {
+        let d = destino_de_teste("outro");
+        let base = d.programa.parent().unwrap().parent().unwrap().to_path_buf();
+        let origem = base.join("baixado").join("TarjaLivre-9.9.9.exe");
+        fs::create_dir_all(origem.parent().unwrap()).unwrap();
+        fs::write(&origem, b"programa novo").unwrap();
+        let outro = base.join(format!("copia de {EXE}")).join("Outro.exe");
+        fs::create_dir_all(outro.parent().unwrap()).unwrap();
+        fs::write(&outro, b"outro programa").unwrap();
+        fs::create_dir_all(&d.area).unwrap();
+        {
+            let _com = Com::iniciar();
+            criar_atalho(&d.area.join(ATALHO), &outro, outro.parent().unwrap()).unwrap();
+        }
+        let antes = fs::read(d.area.join(ATALHO)).unwrap();
+        assert!(!atalho_do_programa(&d.area.join(ATALHO), &d.exe()), "o atalho de outro programa não é do Tarja");
+        instalar(&d, &origem).unwrap();
+        assert_eq!(fs::read(d.area.join(ATALHO)).unwrap(), antes, "instalar não troca o atalho de outro programa");
+        assert!(atalho_do_programa(&d.menu.join(ATALHO), &d.exe()), "o atalho do menu é do programa");
+        desinstalar(&d, &origem, true).unwrap();
+        assert_eq!(fs::read(d.area.join(ATALHO)).unwrap(), antes, "desinstalar não apaga o atalho de outro programa");
         apagar_teste(&d);
     }
 

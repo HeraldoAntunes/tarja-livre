@@ -95,6 +95,8 @@
         <span id="paginaTexto">0 de 0</span>
         <button class="bt mini" id="btProxima" type="button" title="Próxima página (seta para a direita)">›</button>
       </div>
+      <button class="btn conferi-pagina" id="btConferiPagina" type="button" disabled
+        title="Confirma que você conferiu esta página inteira com os seus olhos e vai para a próxima (tecla C)">Conferi esta página</button>
     </div>
 
     <div class="palco" id="palco">
@@ -114,12 +116,24 @@
   </main>
 
   <aside class="painel" id="painel">
+    <section class="secao-manual">
+      <h2>Marque você o que cobrir</h2>
+      <p>Leia cada página e cubra o que precisa com a <b>Tarja</b>, o <b>Texto</b>, a <b>Caneta</b> ou a <b>Página
+        inteira</b>, na barra de cima. É o caminho recomendado.</p>
+    </section>
     <section class="secao-procura">
-      <h2>Sugerir tarjas</h2>
+      <h2>Ajuda para achar dados</h2>
       <button class="btn principal procurar" id="btProcurar" type="button" disabled>Procurar dados pessoais</button>
       <button class="btn" id="btProcurarTodos" type="button" hidden>Procurar em todos os arquivos</button>
-      <p class="aviso-ajuda" id="avisoAjuda">A procura automática é só uma ajuda e pode deixar dados passarem. Antes de
-        salvar, confira cada página com os próprios olhos.</p>
+      <p class="aviso-ajuda" id="avisoAjuda">Use a busca automática com cautela: ela pode errar e deixar dados passarem. Dê prioridade à tarja
+        feita por você. Em documentos importantes (processos, dados sensíveis, documentos oficiais), faça a tarja à mão e
+        confira página por página.</p>
+      <div class="andamento so-html" id="listaAntiga" role="status" hidden>
+        <p>Há uma lista de nomes guardada neste navegador por uma versão anterior. A versão HTML não guarda mais a lista,
+          porque o navegador pode manter restos dela mesmo depois de apagada. Ela foi carregada em <b>Opções da procura</b>:
+          copie o que precisar e apague.</p>
+        <button class="btn pequeno principal" id="btApagarListaAntiga" type="button">Apagar a lista guardada</button>
+      </div>
       <details class="opcoes-procura" id="opcoesProcura">
         <summary id="resumoOpcoes">Opções da procura</summary>
         <p class="suave">Procura no texto do PDF. É uma ajuda: confira tudo com os olhos.</p>
@@ -133,26 +147,28 @@
         <input type="file" id="entradaTermos" accept=".txt,text/plain" hidden>
         <label class="op"><input type="checkbox" id="termoInteira" checked> Só palavra inteira</label>
         <label class="op"><input type="checkbox" id="termoAcento" checked> Ignorar maiúsculas e acentos</label>
-        <label class="op"><input type="checkbox" id="termoGuardar"> Guardar a lista neste computador</label>
-        <p class="suave">A lista também é dado pessoal: ela some ao fechar o programa, a não ser que você marque
-          "Guardar". Em computador dividido (sala dos professores, laboratório), quem usar o mesmo usuário do Windows
+        <label class="op so-programa" hidden><input type="checkbox" id="termoGuardar"> Guardar a lista neste computador</label>
+        <p class="suave so-html" hidden>A lista também é dado pessoal: ela some ao fechar esta página e não fica guardada.
+          Para usar a mesma lista de novo, use <b>Importar .txt</b>.</p>
+        <p class="suave so-programa" hidden>A lista também é dado pessoal: ela some ao fechar o programa, a não ser
+          que você marque "Guardar". Em computador dividido (sala dos professores, laboratório), quem usar o mesmo usuário do Windows
           depois vai ver a lista guardada: não marque.</p>
       </details>
       <p id="resumoAchados" class="resumo"></p>
+      <p id="avisoEmail" class="resumo aviso-email" role="status" hidden></p>
       <button class="btn principal conferir" id="btConferir" type="button" hidden></button>
       <p class="aviso-lista" id="avisoLista" hidden></p>
       <div class="lista-sugestoes" id="listaSugestoes" role="list" aria-label="Sugestões pendentes" hidden></div>
+      <p class="aviso-ajuda" id="ajudaDeclarada" hidden>A busca pode deixar passar dados: confira cada página.</p>
       <details class="mais-opcoes" id="maisOpcoes">
-        <summary>Mais opções (aceitar em grupo, descartar)</summary>
+        <summary>Mais opções (aceitar marcadas, descartar)</summary>
         <div class="botoes">
           <button class="btn pequeno" id="btAceitarMarcadas" type="button" hidden>Aceitar marcadas</button>
-          <button class="btn pequeno" id="btAceitarPagina" type="button" disabled>Aceitar desta página</button>
-          <button class="btn pequeno" id="btAceitarTodas" type="button" disabled>Aceitar todas</button>
           <button class="btn pequeno" id="btDescartar" type="button" disabled>Descartar</button>
         </div>
       </details>
       <ol class="passos" id="passosSugestoes" hidden>
-        <li><b>Conferir e aceitar</b> abre cada sugestão na página, uma por vez, com <b>Aceitar</b> e <b>Descartar</b>
+        <li><b>Ver uma por uma</b> abre cada sugestão na página, uma por vez, com <b>Aceitar</b> e <b>Descartar</b>
           junto dela.</li>
         <li>Para ver uma só, clique nela na lista (ou, com a Mão, na página).</li>
         <li>As marcadas <b>confira</b> só entram depois de vistas; o motivo aparece junto dela, ao abrir.</li>
@@ -202,7 +218,10 @@
       <label class="op"><input type="checkbox" id="folha" checked> Folha de conferência no fim</label>
       <p class="linha"><span>Páginas vistas</span><b id="infoVistas">0 de 0</b></p>
       <div class="barra"><i id="barraVistas"></i></div>
-      <label class="op destaque"><input type="checkbox" id="revisei" disabled> Revisei todas as páginas</label>
+      <p class="linha"><span>Páginas conferidas</span><b id="infoConferidas">0 de 0</b></p>
+      <p class="aviso-ajuda" id="avisoSalvar">Antes de salvar, confira cada página inteira e confirme com <b>Conferi esta
+        página</b> (tecla C). A busca automática é só uma ajuda: ela pode deixar passar dados.</p>
+      <label class="op destaque"><input type="checkbox" id="revisei" disabled> <span id="textoRevisei">Revisei todas as páginas</span></label>
       <p class="suave" id="dicaRevisei">Passe por todas as páginas para liberar.</p>
       <button class="btn principal largo" id="btSalvar" type="button" disabled>Salvar PDF tarjado</button>
       <button class="btn largo" id="btProximo" type="button" hidden>Ir para o próximo arquivo</button>
@@ -226,11 +245,11 @@
       <h2>Como usar</h2>
       <ol>
         <li>Abra o PDF (ou vários de uma vez: cada um ganha uma aba em cima da página). O SHA-256 do original aparece no painel: ele identifica o arquivo de origem.</li>
-        <li>Tarje com a <b>Tarja</b> (arraste um retângulo), com o <b>Texto</b> (arraste do começo ao fim do trecho, como quem seleciona texto), com a <b>Caneta</b> ou com <b>Página inteira</b>.</li>
-        <li>Use <b>Procurar dados pessoais</b>, no topo do painel, para sugestões de CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH, e-mail, telefone e CEP. Nomes e endereços entram pela lista <b>Nomes e outros termos</b>, em <b>Opções da procura</b>: um por linha, digitados, colados ou importados de um arquivo .txt.</li>
-        <li>Confira as sugestões na lista do painel (desmarque as erradas e use <b>Aceitar marcadas</b>) ou clique numa sugestão na página para aceitar.</li>
+        <li><b>Marque você o que cobrir</b> (o caminho recomendado): leia a página e tarje com a <b>Tarja</b> (arraste um retângulo), com o <b>Texto</b> (arraste do começo ao fim do trecho, como quem seleciona texto), com a <b>Caneta</b> ou com <b>Página inteira</b>.</li>
+        <li>Se quiser ajuda para achar dados, use <b>Procurar dados pessoais</b>, no painel, com cautela: a busca pode errar e deixar dados passarem. Em documentos importantes (processos, dados sensíveis, documentos oficiais), faça a tarja à mão e confira página por página. A busca aponta CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH, telefone e CEP. O e-mail ela não tarja: só avisa as páginas em que achou endereço, para você tarjar à mão (ela pode não achar todos: confira cada página). Nomes e endereços entram pela lista <b>Nomes e outros termos</b>, em <b>Opções da procura</b>: um por linha, digitados, colados ou importados de um arquivo .txt.</li>
+        <li>Veja as sugestões uma por uma, na página, antes de aceitar.</li>
         <li>Se quiser, ponha o carimbo ("Tarjado com o Tarja Livre", com a data) e arraste para o lugar certo.</li>
-        <li>Passe por todas as páginas, marque <b>Revisei todas as páginas</b> e clique em <b>Salvar PDF tarjado</b>.</li>
+        <li>Confira cada página inteira e clique em <b>Conferi esta página</b> (ou aperte C): a conferência página por página é obrigatória antes de salvar, porque a busca automática é só uma ajuda e pode deixar passar dados. Depois marque <b>Revisei todas as páginas</b> e clique em <b>Salvar PDF tarjado</b>.</li>
         <li>Com vários arquivos, cada um é conferido e salvo por conta própria; a aba mostra se falta conferir ou salvar. O carimbo vale para todos.</li>
         <li>Abra o PDF salvo e confira mais uma vez antes de compartilhar.</li>
       </ol>
@@ -249,20 +268,33 @@
       <label class="op"><input type="checkbox" id="mostrarAvisos" checked> Mostrar avisos rápidos no rodapé</label>
       <label class="op"><input type="checkbox" id="guardarAndamento" checked> Guardar o andamento para recuperar se o
         programa fechar de repente</label>
-      <p class="suave">Guarda neste computador só o lugar das tarjas e as páginas vistas, ligados ao SHA-256 do PDF.
+      <p class="suave">Guarda neste computador o lugar das tarjas e dos traços, as páginas vistas, os tipos de dado
+        procurados, quantas sugestões cada procura deu e o que foi feito delas (nunca os termos da lista) e os números das
+        páginas com aviso de e-mail, ligados ao SHA-256 do PDF.
         Não guarda o PDF, o nome dele nem o texto coberto. Ao abrir o mesmo PDF de novo, o Tarja Livre oferece recuperar.
-        Some ao salvar, ao fechar o arquivo, ao descartar e depois de 7 dias. Desmarcar apaga.</p>
+        O download comum pode ser cancelado pelo navegador. A aba indica “enviado” e fechar o arquivo mantém as
+        marcas para recuperação. Elas somem ao concluir “Salvar como”, ao descartar ou depois de 7 dias.
+        Desmarcar apaga.</p>
       <p class="linha-versao">
         <button class="btn" id="btApagarTudo" type="button">Apagar tudo o que o Tarja Livre guardou</button>
       </p>
-      <p class="suave">Apaga deste computador as escolhas, a lista de nomes guardada e o andamento. Use ao terminar num
-        computador dividido. O que está aberto agora continua na tela.</p>
+      <p class="suave so-html" hidden>Apaga do Tarja Livre as escolhas, o andamento e a lista de nomes que uma versão
+        anterior tenha guardado. Use ao terminar num computador dividido. O que está aberto agora continua na tela. O
+        navegador pode manter restos nos arquivos internos dele até se limpar sozinho.</p>
+      <p class="suave so-programa" hidden>Apaga as escolhas, a lista de nomes guardada e o andamento. Ao fechar o Tarja
+        Livre, ele apaga também os arquivos internos onde isso ficava; se ele cair antes, apaga na próxima vez que for
+        aberto. Use ao terminar num computador dividido. O que está aberto agora continua na tela, mas nada mais é
+        guardado até fechar: salve o PDF antes.</p>
       <h2>Cuidados</h2>
       <p>O Tarja Livre ajuda a cobrir dados pessoais, mas não garante anonimização perfeita nem conformidade jurídica
         com a LGPD. Nomes e endereços só são achados se estiverem na lista que você escrever. PDF digitalizado (só imagem)
         só é lido pela versão com OCR, e a leitura pode errar letras. Revise o resultado antes de compartilhar.</p>
-      <p>A lista de nomes também é dado pessoal: ela fica só na memória e some ao fechar o programa, a não ser que você
-        marque "Guardar a lista neste computador". Desmarcar apaga.</p>
+      <p>Com vários PDFs grandes, o Tarja Livre não estima o tempo total nem tem botão para cancelar a procura ou o
+        salvamento no meio: abra e salve poucos de cada vez.</p>
+      <p class="so-html" hidden>A lista de nomes também é dado pessoal: ela fica só na memória e some ao fechar esta
+        página.</p>
+      <p class="so-programa" hidden>A lista de nomes também é dado pessoal: ela fica só na memória e some ao fechar
+        o programa, a não ser que você marque "Guardar a lista neste computador". Para apagá-la com os restos, use "Apagar tudo" e feche o programa.</p>
       <h2>Sobre</h2>
       <p class="linha-versao">
         <a class="btn" id="verVersaoNova" href="https://github.com/HeraldoAntunes/tarja-livre/releases/latest"

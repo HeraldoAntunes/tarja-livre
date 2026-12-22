@@ -75,7 +75,7 @@ try {
         falhas.push(`${nome}: a nota não diz que o dado pode estar em outro ponto da página: ${lista.join('; ')}`);
       }
       await nav.conferirSugestoes();
-      await clicar('btAceitarTodas');
+      await clicar('btAceitarMarcadas');
       await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar em ' + nome);
       await verTodas();
       await nav.captura(`${nome}.png`);
@@ -124,8 +124,13 @@ try {
     } catch (e) {
       falhas.push(`${nome}: ${e.message}`);
     }
+    // Mesmo depois de ler o download no teste, o programa precisa perguntar antes de fechar.
+    const perguntas = nav.perguntas.length;
+    nav.responder(true);
     await js(`document.querySelectorAll('#abas .aba-fechar').forEach((b) => b.click())`);
-    await ate(`document.querySelectorAll('#abas .aba').length === 0`, 'fechar ' + nome).catch(() => {});
+    nav.esquecerRespostas();
+    if (!/download/i.test(nav.perguntas[perguntas] || '')) falhas.push(nome + ': faltou o aviso ao fechar após o download');
+    await ate(`document.querySelectorAll('#abas .aba').length === 0`, 'fechar ' + nome);
     await espera(300);
   }
   // corrida (revisão independente da gestão na rc.8, A3): Revisei marcado, Procurar e, 0,3 s depois, Salvar. O PDF não

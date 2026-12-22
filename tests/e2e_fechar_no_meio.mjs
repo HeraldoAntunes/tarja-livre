@@ -22,7 +22,7 @@ const { js, ate, clicar, erros } = nav;
 let ok = false;
 try {
   await nav.abrirPrograma(process.env.TARJA_HTML || HTML);
-  // 300 páginas, cada uma com um CPF e um e-mail inventados
+  // 300 páginas, cada uma com um CPF e um e-mail inventados (o e-mail só entra no aviso, desde a 1.2.5)
   await js(`(() => { const d = new jspdf.jsPDF({ unit: 'pt', format: 'a4' }); d.setFontSize(14);
     for (let p = 0; p < ${PAGINAS}; p++) { if (p) d.addPage(); d.text('Declaração de Fulano de Teste', 60, 100);
       d.text('CPF 831.975.872-60', 60, 130); d.text('E-mail fulano.teste@exemplo.test', 60, 160); }
@@ -50,7 +50,7 @@ try {
     await clicar('btProcurar');
     await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'procurar de novo', 60000);
     const sugestoes = await js(`Number((document.getElementById('resumoAchados').textContent.match(/(\\d+)/) || [])[1] || 0)`);
-    assert.ok(sugestoes >= 2 * PAGINAS, `procura nova depois de fechar aos ${atraso} ms achou ${sugestoes} sugestões`);
+    assert.ok(sugestoes >= PAGINAS, `procura nova depois de fechar aos ${atraso} ms achou ${sugestoes} sugestões`);
     await fecharAba();
     await ate(`document.querySelectorAll('#abas .aba').length === 0`, 'fechar a aba');
   }

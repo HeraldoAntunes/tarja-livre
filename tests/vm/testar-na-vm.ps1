@@ -10,8 +10,12 @@
 #   c4     conexões: 5 aberturas de 10 min no perfil normal da conta do convidado (tests/conexoes_repetidas.ps1)
 #   offline  abre e procura com o cabo da VM desligado (o cabo é desligado no host antes; aqui só confere e mede)
 #   arrastar  arrasto de verdade do Windows (OLE, como o do Explorador) de um PDF para a janela do exe (1.2.3-rc.9)
-# Uso: testar-na-vm.ps1 -Rodada <rodada> -Fase e2e|a|c4|offline|arrastar -Versao 1.2.2 -Anterior 1.2.1 [-Testes e2e,e2e_confira]
-param([string]$Rodada = 'rc1-122', [ValidateSet('e2e', 'a', 'c4', 'offline', 'arrastar')][string]$Fase = 'e2e',
+#   apagar  "Apagar tudo" no programa INSTALADO, no perfil normal da conta do convidado: restos apagados ao fechar e, com
+#          queda no meio, na abertura seguinte; só a pasta do perfil do Tarja (terceira auditoria, achado 04)
+#   caminho  o caminho inteiro no programa instalado (condição da 11ª auditoria): a anterior instalada com lista guardada,
+#          atualização pela pergunta, "Apagar tudo", varredura da pasta de verdade, desinstalação, atalhos e registro
+# Uso: testar-na-vm.ps1 -Rodada <rodada> -Fase e2e|a|c4|offline|arrastar|abertura|apagar|caminho -Versao 1.2.2 -Anterior 1.2.1 [-Testes e2e,e2e_confira]
+param([string]$Rodada = 'rc1-122', [ValidateSet('e2e', 'a', 'c4', 'offline', 'arrastar', 'abertura', 'apagar', 'caminho')][string]$Fase = 'e2e',
       [string]$Versao = '1.2.2', [string]$Anterior = '1.2.1', [string]$Testes = 'e2e')
 $ErrorActionPreference = 'Stop'
 if ((Get-CimInstance Win32_ComputerSystem).Model -ne 'VirtualBox') { throw 'Teste permitido somente dentro da VM VirtualBox.' }
@@ -83,6 +87,50 @@ $abertos = @()
 
 try {
   switch ($Fase) {
+    'abertura' {
+      # a tela de abertura com janela, nos dois temas do Windows, na escala da sessão (padrão dos Programas Livres):
+      # abre o exe com perfil próprio, fotografa a janela da abertura assim que ela aparece e fecha só o que abriu.
+      # O tema do convidado volta ao que era no fim, mesmo com erro. Trocar a escala pede sair da sessão: fica de fora.
+      Add-Type -AssemblyName System.Drawing
+      Add-Type -Namespace TV -Name A -MemberDefinition @'
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, int[] r);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern uint GetDpiForWindow(System.IntPtr h);
+'@
+      [void][TV.A]::SetProcessDPIAware()
+      $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+      $antes = (Get-ItemProperty $chave -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme
+      try {
+        foreach ($tema in @(@('claro', 1), @('escuro', 0))) {
+          Set-ItemProperty $chave -Name AppsUseLightTheme -Value $tema[1] -Type DWord
+          $perfil = Join-Path $base "perfil-abertura-$($tema[0])"
+          $env:WEBVIEW2_USER_DATA_FOLDER = $perfil
+          $p = Start-Process $exe -ArgumentList '--sem-instalar' -PassThru
+          $abertos += $p.Id
+          $h = [IntPtr]::Zero
+          for ($i = 0; $i -lt 400 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 20; $h = [TV.A]::FindWindow('TarjaLivreAbertura', [NullString]::Value) }
+          $detalhe = 'a janela da abertura não apareceu'
+          if ($h -ne [IntPtr]::Zero) {
+            Start-Sleep -Milliseconds 250
+            $r = New-Object int[] 4; [void][TV.A]::GetWindowRect($h, $r)
+            $bmp = New-Object Drawing.Bitmap ($r[2] - $r[0]), ($r[3] - $r[1])
+            $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r[0], $r[1], 0, 0, $bmp.Size); $g.Dispose()
+            $png = Join-Path $saida "abertura-$($tema[0]).png"; $bmp.Save($png, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            $detalhe = "$($r[2] - $r[0]) x $($r[3] - $r[1]) px, $([TV.A]::GetDpiForWindow($h)) dpi; print em abertura-$($tema[0]).png"
+          }
+          anotar "Abertura no tema $($tema[0])" ($h -ne [IntPtr]::Zero) $detalhe
+          Start-Sleep -Seconds 3
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 1
+          doPerfil $perfil | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER
+        }
+      } finally {
+        if ($null -ne $antes) { Set-ItemProperty $chave -Name AppsUseLightTheme -Value $antes -Type DWord }
+        else { Remove-ItemProperty $chave -Name AppsUseLightTheme -ErrorAction SilentlyContinue }
+      }
+    }
     'e2e' {
       # os e2e da lista (-Testes), com o node.exe portátil copiado para a rodada (o convidado não tem Node)
       $copia = Join-Path $base 'rodada'; Copy-Item -Recurse (Join-Path $entrada 'teste') $copia
@@ -138,6 +186,143 @@ try {
       $atalhos = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Tarja Livre.lnk", "$env:USERPROFILE\Desktop\Tarja Livre.lnk") | Where-Object { Test-Path $_ }
       $restam = @(Get-Process -Name TarjaLivre -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $instalado })
       anotar 'A4: desinstalar (--desinstalar --silencioso)' ($u.ExitCode -eq 0 -and -not (Test-Path $app) -and -not (Test-Path $chave) -and -not $atalhos -and -not $restam) "código $($u.ExitCode); pasta: $(Test-Path $app); chave: $(Test-Path $chave); atalhos: $($atalhos.Count); processos: $($restam.Count)"
+    }
+    'apagar' {
+      $app = "$env:LOCALAPPDATA\Programs\Tarja Livre"; $instalado = "$app\TarjaLivre.exe"
+      $dados = "$env:LOCALAPPDATA\br.tarjalivre.app"; $eb = "$dados\EBWebView"; $marca = "$dados\apagar-tudo.pendente"
+      $vizinho = "$env:LOCALAPPDATA\br.vizinho-teste-tarja\EBWebView"
+      # a conta do convidado é descartável: começa sem nada do Tarja
+      if (Test-Path $dados) { Remove-Item -Recurse -Force $dados }
+      New-Item -ItemType Directory -Force $vizinho | Out-Null; Set-Content "$vizinho\fica.txt" 'Zebedeu'
+      $u = Start-Process $exe -ArgumentList '--instalar' -PassThru -Wait
+      anotar 'P0: instalar' ($u.ExitCode -eq 0 -and (Test-Path $instalado)) "código $($u.ExitCode)"
+      # arquivos da pasta com o nome da lista (UTF-8 ou UTF-16); os presos pelo programa aberto ficam de fora
+      function rastros {
+        @(Get-ChildItem $dados -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
+          try { $b = [IO.File]::ReadAllBytes($_.FullName) } catch { return $false }
+          $t = [Text.Encoding]::GetEncoding(28591).GetString($b)
+          $t.Contains('Zebedeu') -or $t.Contains((('Zebedeu'.ToCharArray() | ForEach-Object { "$_`0" }) -join ''))
+        }).Count
+      }
+      function abrirTarja {
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9337'
+        $q = Start-Process $instalado -PassThru
+        Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+        for ($i = 0; $i -lt 120; $i++) {
+          Start-Sleep -Milliseconds 500
+          try { if ((pagina 9337 'window.__tarjaPintou === true') -eq $true) { return $q } } catch {}
+        }
+        throw 'o Tarja instalado não abriu'
+      }
+      function fecharTarja($q) {
+        [void](janela $q); [void]$q.CloseMainWindow()
+        [void]$q.WaitForExit(40000); $q.HasExited
+      }
+      $guardar = "window.confirm = () => true; (() => { const t = document.getElementById('termos'); t.value = 'Fulano de Teste Zebedeu'; t.dispatchEvent(new Event('input')); document.getElementById('termoGuardar').click(); return !!localStorage.getItem('tarja-livre.termos'); })()"
+      $apagar = "window.confirm = () => true; document.getElementById('btApagarTudo').click(); new Promise((r) => setTimeout(() => r(document.getElementById('aviso').textContent), 4000))"
+      $lista = "document.getElementById('termos').value"
+      # controle: guardada e fechada sem Apagar tudo, fica e volta
+      $p = abrirTarja; $abertos += $p.Id
+      $ok = pagina 9337 $guardar; Start-Sleep 8
+      $fechou = fecharTarja $p; Start-Sleep 3
+      $r = rastros
+      anotar 'P1: controle, sem Apagar tudo a lista fica no perfil' ($ok -eq $true -and $fechou -and $r -gt 0) "guardou: $ok; fechou: $fechou; arquivos com o nome: $r"
+      $p = abrirTarja; $abertos += $p.Id
+      $volta = pagina 9337 $lista
+      $aviso = pagina 9337 $apagar
+      $tem = Test-Path $marca
+      $fechou = fecharTarja $p
+      $r = rastros
+      anotar 'P2: Apagar tudo e fechar apaga os restos' ($volta -match 'Zebedeu' -and $tem -and $fechou -and -not (Test-Path $eb) -and -not (Test-Path $marca) -and $r -eq 0) "lista voltou antes: $($volta -match 'Zebedeu'); marca: $tem; fechou: $fechou; perfil existe: $(Test-Path $eb); marca existe: $(Test-Path $marca); arquivos com o nome: $r; aviso: $aviso"
+      # queda no meio: só o exe é morto; o motor fica como ficaria numa queda de verdade
+      $p = abrirTarja; $abertos += $p.Id
+      $ok = pagina 9337 $guardar; Start-Sleep 8
+      $aviso = pagina 9337 $apagar
+      Stop-Process -Id $p.Id -Force; Start-Sleep 2
+      $antes = (Test-Path $marca) -and (Test-Path $eb)
+      $p = abrirTarja; $abertos += $p.Id
+      $marcaDepois = Test-Path $marca
+      $vazia = pagina 9337 "$lista + '|' + document.getElementById('guardarAndamento').disabled"
+      $fechou = fecharTarja $p; Start-Sleep 3
+      $r = rastros
+      anotar 'P3: queda depois do Apagar tudo, a abertura seguinte apaga' ($ok -eq $true -and $antes -and -not $marcaDepois -and $vazia -eq '|false' -and $fechou -and $r -eq 0) "guardou: $ok; marca e perfil depois da queda: $antes; marca depois de abrir: $marcaDepois; lista|opção desligada: $vazia; arquivos com o nome: $r"
+      anotar 'P4: a pasta vizinha não foi tocada' ((Get-Content "$vizinho\fica.txt") -eq 'Zebedeu') $vizinho
+      if (Test-Path "$dados\janelas.log") { Copy-Item "$dados\janelas.log" $saida }
+      $u = Start-Process $instalado -ArgumentList '--desinstalar', '--silencioso' -PassThru -Wait
+      Remove-Item -Recurse -Force (Split-Path $vizinho), $dados -ErrorAction SilentlyContinue
+    }
+    'caminho' {
+      $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TarjaLivre'
+      $app = "$env:LOCALAPPDATA\Programs\Tarja Livre"; $instalado = "$app\TarjaLivre.exe"
+      $dados = "$env:LOCALAPPDATA\br.tarjalivre.app"; $eb = "$dados\EBWebView"; $marca = "$dados\apagar-tudo.pendente"
+      $atalhos = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Tarja Livre.lnk", "$env:USERPROFILE\Desktop\Tarja Livre.lnk")
+      $vizinho = "$env:LOCALAPPDATA\br.vizinho-teste-tarja\EBWebView"
+      if (Test-Path $dados) { Remove-Item -Recurse -Force $dados }
+      New-Item -ItemType Directory -Force $vizinho | Out-Null; Set-Content "$vizinho\fica.txt" 'Zebedeu'
+      $rastros = {
+        @(Get-ChildItem $dados -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
+          try { $b = [IO.File]::ReadAllBytes($_.FullName) } catch { return $false }
+          $t = [Text.Encoding]::GetEncoding(28591).GetString($b)
+          $t.Contains('Zebedeu') -or $t.Contains((('Zebedeu'.ToCharArray() | ForEach-Object { "$_`0" }) -join ''))
+        }).Count
+      }
+      $destino = { param($l) if (Test-Path $l) { (New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath } else { '(não existe)' } }
+      # espera a página do Tarja aberto com a porta de depuração; devolve a versão que ela mostra
+      $esperar = { for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Milliseconds 500; try { $v = pagina 9338 "document.readyState === 'complete' && document.getElementById('versaoInstalada') ? document.getElementById('versaoInstalada').textContent : ''"; if ($v) { return $v } } catch {} }; '' }
+      $fechar = { param($q) [void](janela $q); [void]$q.CloseMainWindow(); [void]$q.WaitForExit(40000); $q.HasExited }
+      # 1. a anterior instalada, com a lista guardada pela pessoa
+      $velho = exeDoZip $Anterior
+      $u = Start-Process $velho -ArgumentList '--instalar' -PassThru -Wait
+      $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9338'
+      $p = Start-Process $instalado -PassThru; $abertos += $p.Id
+      $v = & $esperar
+      $ok = pagina 9338 "window.confirm = () => true; (() => { const t = document.getElementById('termos'); t.value = 'Fulano de Teste Zebedeu'; t.dispatchEvent(new Event('input')); document.getElementById('termoGuardar').click(); return !!localStorage.getItem('tarja-livre.termos'); })()"
+      Start-Sleep 8
+      $fechou = & $fechar $p; Start-Sleep 3
+      $r = & $rastros
+      anotar "K1: a $Anterior instalada guarda a lista" ($u.ExitCode -eq 0 -and $v -eq $Anterior -and $ok -eq $true -and $fechou -and $r -gt 0) "versão na tela: $v; guardou: $ok; fechou: $fechou; arquivos com o nome: $r"
+      # 2. a nova por cima, pela pergunta (Sim): a lista guardada continua
+      $n = Start-Process $exe -PassThru; $abertos += $n.Id
+      $respondeu = $false; for ($i = 0; $i -lt 60 -and -not $respondeu; $i++) { Start-Sleep -Milliseconds 500; $respondeu = responder $n.Id 6 }
+      $v = & $esperar
+      $p = Get-Process -Name TarjaLivre -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $instalado } | Select-Object -First 1
+      if ($p) { $abertos += $p.Id }
+      $lista = pagina 9338 "document.getElementById('termos').value + '|' + document.getElementById('termoGuardar').checked"
+      $reg = Get-ItemProperty $chave -ErrorAction SilentlyContinue
+      $mesmo = (Get-FileHash $instalado).Hash -eq (Get-FileHash $exe).Hash
+      $alvos = @($atalhos | ForEach-Object { & $destino $_ })
+      anotar "K2: atualizar para a $Versao pela pergunta" ($respondeu -and $v -eq $Versao -and $mesmo -and $lista -eq 'Fulano de Teste Zebedeu|True') "respondeu: $respondeu; versão na tela: $v; exe instalado = o novo: $mesmo; lista|guardar: $lista"
+      anotar 'K3: registro e atalhos depois de atualizar' ($reg.DisplayVersion -eq $Versao -and "$($reg.UninstallString)".Contains($instalado) -and @($alvos | Where-Object { $_ -ne $instalado }).Count -eq 0) "DisplayVersion: $($reg.DisplayVersion); UninstallString: $($reg.UninstallString); atalhos apontam para: $($alvos -join ' ; ')"
+      # 3. Apagar tudo e fechar: nada da lista na pasta de verdade
+      $aviso = pagina 9338 "window.confirm = () => true; document.getElementById('btApagarTudo').click(); new Promise((r) => setTimeout(() => r(document.getElementById('aviso').textContent), 4000))"
+      $tem = Test-Path $marca
+      $ini = Get-Date; $fechou = & $fechar $p; $seg = [int]((Get-Date) - $ini).TotalSeconds
+      $r = & $rastros
+      anotar 'K4: Apagar tudo e fechar, na pasta de verdade' ($tem -and $fechou -and -not (Test-Path $eb) -and -not (Test-Path $marca) -and $r -eq 0) "marca: $tem; fechou: $fechou em $seg s; perfil existe: $(Test-Path $eb); arquivos com o nome: $r; aviso: $aviso"
+      # 4. reabre: a lista não volta, e as opções valem de novo
+      $p = Start-Process $instalado -PassThru; $abertos += $p.Id
+      $v = & $esperar
+      $lista = pagina 9338 "document.getElementById('termos').value + '|' + document.getElementById('termoGuardar').checked + '|' + document.getElementById('guardarAndamento').disabled"
+      $fechou = & $fechar $p; Start-Sleep 2
+      Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
+      anotar 'K5: reabrir depois de apagar' ($v -eq $Versao -and $lista -eq '|false|false' -and $fechou -and (& $rastros) -eq 0) "lista|guardar|andamento desligado: $lista; fechou: $fechou"
+      # 5. desinstalar pela janela: Cancelar não remove; Não remove e deixa os dados; de novo instalado, Sim apaga também
+      $desinstalar = { param([int]$botao)
+        $d = Start-Process $instalado -ArgumentList '--desinstalar' -PassThru
+        $script:respondeuD = $false; for ($i = 0; $i -lt 60 -and -not $script:respondeuD; $i++) { Start-Sleep -Milliseconds 500; $script:respondeuD = responder $d.Id $botao }
+        # a mensagem do fim tem só o OK, e nas caixas de um botão só o Windows dá a ele o código 2
+        for ($i = 0; $i -lt 60 -and -not $d.HasExited; $i++) { Start-Sleep -Milliseconds 500; [void](responder $d.Id 2) }
+        $d.HasExited }
+      $estado = { "exe: $(Test-Path $instalado); registro: $(Test-Path $chave); atalhos: $(@($atalhos | Where-Object { Test-Path $_ }).Count); dados: $(Test-Path $dados)" }
+      $f = & $desinstalar 2; $e = & $estado
+      anotar 'K6: desinstalar e Cancelar não remove nada' ($respondeuD -and $f -and $e -eq 'exe: True; registro: True; atalhos: 2; dados: True') $e
+      $f = & $desinstalar 7; $e = & $estado
+      anotar 'K7: desinstalar com Não remove o programa e deixa os dados' ($respondeuD -and $f -and $e -eq 'exe: False; registro: False; atalhos: 0; dados: True') $e
+      $u = Start-Process $exe -ArgumentList '--instalar' -PassThru -Wait
+      $f = & $desinstalar 6; $e = & $estado
+      anotar 'K8: desinstalar com Sim remove também os dados' ($u.ExitCode -eq 0 -and $respondeuD -and $f -and $e -eq 'exe: False; registro: False; atalhos: 0; dados: False') $e
+      anotar 'K9: a pasta vizinha não foi tocada' ((Get-Content "$vizinho\fica.txt") -eq 'Zebedeu') $vizinho
+      Remove-Item -Recurse -Force (Split-Path $vizinho) -ErrorAction SilentlyContinue
     }
     'c4' {
       # conexões, com o rigor da 1.2.1: o script do projeto, no perfil normal da conta do convidado

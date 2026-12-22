@@ -5,6 +5,104 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## Não publicado
 
+## [1.2.5] - 2026-12-15
+
+Correções da terceira auditoria externa (15/12/2026, sobre a 1.2.4). **Confira, página por página, PDFs tarjados
+pela 1.2.4 que tenham e-mail partido entre linhas ou com barra no nome.**
+
+### Mudou
+- **"Apagar tudo" apaga os restos de verdade no programa (terceira auditoria, achado 04; decisão do professor,
+  21/12/2026).** No `.exe`, ao fechar depois do "Apagar tudo", o Tarja apaga a pasta de arquivos internos onde ficavam a
+  lista de nomes, as escolhas e o andamento. Se ele cair antes, apaga na abertura seguinte. Só a pasta do próprio Tarja.
+- **A versão HTML não guarda mais a lista de nomes:** o navegador podia manter restos dela mesmo depois de apagada. Quem
+  guardou a lista numa versão anterior vê a explicação e o botão **Apagar a lista guardada**. No `.exe` a opção continua.
+- **A conferência e a folha só afirmam o que vale para o PDF que vai sair (décima auditoria).** Mudar o carimbo ou o
+  texto nas tarjas desfaz a conferência de todas as páginas, e o carimbo com data também, se o dia virar (R10-01).
+  Segurar a tecla C, ou o Enter num botão, confere ou aceita uma vez só (R10-02, R11-09).
+- **A folha sai do estado final do documento (décima primeira auditoria).** De cada procura, ela diz quantas sugestões
+  foram aceitas, descartadas e ficaram sem decisão, e a soma dá sempre o total, também depois de desfazer, refazer, usar
+  a borracha ou recuperar o andamento (R11-01). Só conta o texto de tarja que ficou inteiro à vista (R11-02). As marcas
+  recuperadas da 1.2.4, que não guardava a origem, aparecem como "sem registro de origem". As frases dizem só o que o
+  programa sabe.
+- **O carimbo conferido é o que sai (R11-03).** A data e o lugar são os que estavam na tela na conferência, mesmo que o dia
+  vire com a caixa Salvar aberta. Se o dia vira antes, a tela mostra a data nova e pede a conferência de novo. Com uma
+  tarja ou o carimbo ainda na mão, Conferir e Salvar esperam.
+- **Sugestão coberta por uma tarja à mão volta para a lista** se essa tarja for desfeita ou apagada.
+- **Espaço aciona o botão** alcançado pela tecla Tab (R11-08); fora disso, continua sendo a Mão.
+- **CPF, CNPJ e outros números com pontuação colados ao e-mail da célula vizinha** voltam a ser sugeridos, com "confira"
+  (R10-03, R11-04).
+- **Outros erros corrigidos:** o visto da miniatura sai quando a página volta a "não vista"; o aviso das páginas com
+  e-mail volta com o andamento e fica à vista no fim da procura; número encostado num endereço partido e campo com mais
+  texto do que o dado achado pedem "confira"; o atalho do Windows só é trocado ou apagado se for mesmo o do Tarja.
+- **Conferência página por página, obrigatória antes de salvar** (decisão do professor, 17/12/2026, depois da nona
+  auditoria). Em cada página, depois de vê-la inteira, a pessoa confirma com o botão **Conferi esta página** (ou a
+  tecla C), que vai para a próxima. Sem todas conferidas, o "Revisei" e o Salvar não liberam; uma página que muda
+  depois volta a pedir conferência. A folha de conferência registra a conferência de cada página. A busca automática
+  passa a ser ajuda declarada: junto da lista de resultados e perto do Salvar, um texto diz que ela pode deixar passar
+  dados.
+- **Origem das tarjas por procura (nona auditoria, R9-04):** a folha lista cada procura feita, com os tipos e as tarjas
+  que vieram dela, também depois de recuperar o andamento.
+- **CPF em coluna vizinha (nona auditoria, R9-01):** numa tabela com colunas próximas, o CPF encostado no e-mail da
+  coluna ao lado volta a ser sugerido.
+- **O aviso de e-mail não esconde outro dado (oitava auditoria).** O e-mail é procurado à parte, só para o aviso: o
+  CPF, o CEP ou o telefone da linha vizinha voltam a ser sugeridos com a caixa E-mail marcada (R8-01). Num campo de
+  formulário ou numa anotação com e-mail e outro dado, a página entra no aviso e o outro dado vira sugestão, que cobre
+  o campo inteiro com "confira", nas duas ordens (R8-02). Um endereço partido na virada com outro texto entre as
+  partes (uma nota, um parêntese) põe as duas páginas no aviso (R8-03). A folha de conferência de uma cópia salva
+  depois de recuperar o andamento diz que a procura foi usada (R8-04). O número de CPF colado ao "@" de um endereço
+  não vira sugestão partida: fica no aviso do e-mail.
+- **Sai o `Criar-atalho-TarjaLivre.cmd`.** O Microsoft Defender passou a acusá-lo por engano
+  (Trojan:Script/Wacatac.C!ml, 1 de 73 no VirusTotal, 17/12/2026); decisão do professor: tirá-lo da release. O ícone
+  próprio na barra de tarefas fica com o `.exe`, que cria o atalho ao instalar.
+- **Avisos de licença completos (sétima auditoria, achado 09):** o zip de instalação leva o
+  `THIRD-PARTY-NOTICES-EXE.md`, com as 222 bibliotecas Rust do exe (Tauri, Tao, Wry e as outras) e o texto da licença
+  de cada uma; o pako dentro do jsPDF aparece com as licenças MIT e Zlib, também no Sobre.
+- **O e-mail sai da busca automática.** A busca não sugere mais tarja de e-mail: quando acha um endereço (também
+  partido entre duas páginas), avisa em quais páginas ele está ("Há endereço de e-mail nas páginas 1, 3: tarje à
+  mão"), no aviso da procura e embaixo do resumo, e a pessoa tarja à mão. A caixa "E-mail" das opções passa a dizer
+  "E-mail (só avisa as páginas)". Seis rodadas de auditoria externa mostraram vazamentos na tarja automática do e-mail
+  (sublinhado, texto claro em faixa escura, prefixo em destaque, rodapé alternado na virada de página); decisão do
+  professor de 16/12/2026, depois da sétima auditoria. A folha de conferência separa as tarjas da busca abertas uma a
+  uma das aceitas em grupo sem abrir.
+- **A tarja manual é o caminho recomendado.** Marque você o que cobrir, lendo cada página. A busca automática continua
+  no programa, como ajuda para achar candidatos, para usar com cautela: ela pode errar e deixar dados passarem, e não
+  dispensa olhar cada página. Em documentos importantes (processos, dados sensíveis, documentos oficiais), faça a tarja
+  à mão e confira página por página (orientação do professor, 16/12/2026).
+- **A tela começa por "Marque você o que cobrir"**, e a busca fica logo abaixo, em "Ajuda para achar dados", com o
+  aviso de cautela à vista.
+- **Sem "Aceitar todas":** saem os botões "Aceitar todas" e "Aceitar desta página". O botão principal, "Ver uma por
+  uma", abre cada sugestão na página, com Aceitar e Descartar junto dela. "Aceitar marcadas" continua, em "Mais
+  opções", para quem já viu cada uma e desmarcou as erradas.
+- **Lembrete ao salvar:** se alguma tarja veio da busca, a caixa de revisão passa a dizer "Olhei todas as páginas com
+  os meus olhos: a busca não basta", e o aviso de salvo lembra de conferir o PDF página por página.
+- **Folha de conferência:** diz quantas tarjas foram marcadas à mão e quantas vieram da busca.
+
+### Corrigido (segurança)
+- **E-mail partido ou com sinais:** um endereço partido entre duas linhas ("rotu" / "lo@...", "pré-" / "teste@...",
+  domínio cortado no fim da linha) ou com barra, barra vertical ou apóstrofo no nome podia sair tarjado só em parte.
+  Agora a procura parte de cada "@": a sugestão cobre o endereço inteiro, nas duas linhas, e pede conferência
+  ("confira") sempre que ele não for um endereço simples. Numa frase comum, a tarja fica só no endereço, sem as
+  palavras vizinhas. Também com o domínio cortado por uma quebra automática antes do ponto da frase ("exemplo.te" /
+  "st.") e com parte do nome em outra fonte ou estilo: quando o limite do endereço é incerto, a tarja cobre a mais e
+  pede "confira" (quarta auditoria). Um e-mail no fim da linha pode levar junto a primeira palavra da linha de baixo.
+  Também quando o começo do endereço está em destaque (letras espaçadas, negrito com margem, vários estilos colados),
+  quando o endereço passa de uma página para a outra e quando dois contatos estão colados por "/" ou "|": a procura
+  junta as letras afastadas só pelo espaçamento, lê o fim de uma página com o começo da seguinte e cobre todo o
+  trecho em volta de cada "@" até um espaço de verdade ou uma pontuação, com "confira" (quinta auditoria).
+  E quando a tarja começava tarde em fontes como Trebuchet, Calibri e Cambria, ou quando o número de página do rodapé
+  impedia juntar o e-mail que passa para a página seguinte: agora as pontas da tarja vão até a tinta das letras na
+  página, e na dúvida a tarja cobre a linha inteira (na virada, a linha das duas páginas) e pede "confira"; o número
+  de página não é mais tarjado (sexta auditoria).
+- **Download cancelado:** quando o PDF vai como download comum, a aba diz "enviado" (não "salvo"), fechar o arquivo
+  pergunta antes e as tarjas continuam guardadas para recuperar, mesmo que o navegador cancele o download. Só o
+  "Salvar como", que espera a gravação terminar, apaga as tarjas guardadas. As tarjas feitas antes de responder à
+  pergunta "Quer recuperar as marcas?" também ficam guardadas, junto com as de antes (quarta auditoria), e trocar
+  de aba antes de responder não traz mais de volta uma tarja desfeita nem dobra outra (quinta auditoria).
+
+### Novo
+- **Tela de abertura nova** na janela do Windows: aparece no clique, com linhas tarjadas ao fundo, e some quando o
+  programa está pronto. Segue o tema claro ou escuro do Windows.
+
 ## [1.2.4] - 2026-12-15
 
 Correções da auditoria externa de 15/12/2026. **Quem usou a 1.2.3 em documento com mais de uma página deve

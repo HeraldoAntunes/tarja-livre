@@ -107,7 +107,7 @@ try {
     await procurar();
     await nav.captura('A1-depois-da-procura.png');
     // a lista e os botões de aceitar ficam à vista sem rolar
-    const vis = await js(`(() => { const a = document.getElementById('listaSugestoes').getBoundingClientRect(); const b = document.getElementById('btAceitarTodas').getBoundingClientRect();
+    const vis = await js(`(() => { const a = document.getElementById('listaSugestoes').getBoundingClientRect(); const b = document.getElementById('btConferir').getBoundingClientRect();
       return [a.top >= 0 && a.top < innerHeight, b.bottom <= innerHeight]; })()`);
     assert.deepEqual(vis, [true, true], 'a lista ou os botões de aceitar ficaram fora da tela');
     const antes = await tarjas();
@@ -132,14 +132,14 @@ try {
     await abrir(b64);
     await procurar();
     const antes = await tarjas();
-    await clicar('btAceitarTodas');
+    await clicar('btAceitarMarcadas');
     await espera(400);
     const aviso = await texto('aviso');
     assert.ok((await tarjas()) > antes || /confira/.test(aviso), `nem tarjou nem avisou: "${aviso}"`);
     // de novo, sem abrir: não aceita a que abriu sozinha, e avisa outra vez
     if ((await pendentes()) > 0) {
       const p = await pendentes();
-      await clicar('btAceitarTodas');
+      await clicar('btAceitarMarcadas');
       await espera(300);
       assert.equal(await pendentes(), p, 'o Aceitar todas de novo aceitou sem olhar');
       assert.match(await texto('aviso'), /Falta/, 'o segundo Aceitar todas não avisou');
@@ -192,14 +192,14 @@ try {
   });
   await fecharTudo();
 
-  await conferir('F. só o botão principal "Conferir e aceitar"', async () => {
+  await conferir('F. só o botão principal "Ver uma por uma"', async () => {
     await abrir(b64);
     await procurar();
     const vis = await js(`(() => { const a = document.getElementById('btConferir').getBoundingClientRect(); const b = document.getElementById('listaSugestoes').getBoundingClientRect();
       return [a.top >= 0 && a.bottom <= innerHeight, b.top >= 0 && b.top < innerHeight]; })()`);
     assert.deepEqual(vis, [true, true], 'o botão principal ou a lista fora da tela');
     const n = await pendentes();
-    assert.equal(await texto('btConferir'), `Conferir e aceitar (${n})`);
+    assert.equal(await texto('btConferir'), `Ver uma por uma (${n})`);
     assert.match(await texto('avisoLista'), /página 1 tem imagem ou desenho/, 'o aviso da página com desenho, uma vez, acima da lista');
     await nav.captura('F1-botao-principal.png');
     await clicar('btConferir');
@@ -210,20 +210,20 @@ try {
     await clicar('btConferir');
     await espera(300);
     assert.equal(await pendentes(), n, 'o botão principal aceitou sem a pessoa olhar');
-    // Aceitar junto de cada uma até não sobrar "confira"; depois o botão vira "Aceitar todas"
-    for (let i = 0; i < 10 && /^Conferir/.test(await texto('btConferir')); i++) {
+    // Aceitar junto de cada uma até não sobrar nenhuma: desde a 1.2.5 não há "Aceitar todas" (decisão do professor)
+    for (let i = 0; i < 30 && (await pendentes()) > 0; i++) {
       if (await js(`document.getElementById('acoesSugestao').hidden`)) await clicar('btConferir');
       await ate(`!document.getElementById('acoesSugestao').hidden`, 'sugestão aberta');
       const antes = await pendentes();
       await clicar('btAceitarEsta');
       await ate(`(document.getElementById('resumoAchados').textContent.match(/^(\\d+) pendente/) || [0, 0])[1] < ${antes} || /Nenhuma/.test(document.getElementById('resumoAchados').textContent)`, 'aceitar');
     }
-    if ((await pendentes()) > 0) {
-      assert.match(await texto('btConferir'), /^Aceitar todas \(\d+\)$/, 'sem "confira", o botão vira Aceitar todas');
-      await clicar('btConferir');
-      await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar todas pelo botão principal');
-    }
+    assert.match(await texto('resumoAchados'), /Nenhuma sugestão pendente/, 'todas vistas e aceitas uma por uma');
+    assert.doesNotMatch(await texto('btConferir'), /Aceitar todas/, 'o botão principal nunca vira "Aceitar todas"');
+    // com tarja vinda da busca, a revisão lembra que a busca não basta, e o aviso de salvo também (decisão do professor)
+    assert.match(await texto('textoRevisei'), /com os meus olhos: a busca não basta/, 'o texto da revisão');
     await salvar('relatorio-6');
+    assert.match(await texto('aviso'), /Parte das tarjas veio da busca automática/, 'o lembrete ao salvar');
   });
   await fecharTudo();
 

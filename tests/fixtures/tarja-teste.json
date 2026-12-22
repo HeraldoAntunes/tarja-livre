@@ -37,13 +37,13 @@
   "sugestoes": {
     "termo": 4,
     "cpf": 8,
-    "email": 4,
+    "email": 0,
     "telefone": 3,
     "cnpj": 1,
     "cep": 1,
     "rg": 2
   },
-  "total": 23,
+  "total": 19,
   "termos": [
     "Fulano de Teste",
     "Beltrana de Exemplo Teste",
@@ -51,6 +51,11 @@
   ],
   "paginas_sem_texto": [
     7
+  ],
+  "paginas_email": [
+    1,
+    2,
+    4
   ],
   "proibidos": [
     "831.975.872-60",

@@ -251,8 +251,8 @@ const PADROES = {
   cnpj: /(?<![\d.\/-])\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?![\d\/-]|\.\d)/g,
   // RG muda de formato em cada estado: só o formato com pontos e traço, ou o número logo depois da palavra
   rg: /(?<![\d.-])\d{1,2}\.\d{3}\.\d{3}-?[\dXx](?![\d-]|\.\d)|(?:\bRG|\bR\.G\.|\bIdentidade|\bC\.I\.)\s*(?:n[ºo°.]*\s*)?[:\-]?\s*(\d[\d.\-\/xX]{4,16}\d|\d[\d.\-\/]{4,16}[xX])/gi,
-  // aceita letra com acento e apóstrofo, que o endereço comum não tem: o achado com elas pede conferência (EMAIL_COMUM)
-  email: /[\p{L}\p{N}._%+'’-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
+  // Começar no @ evita escolher só o sufixo que parece um endereço bem formado.
+  email: /@/g,
   // exige separador entre as metades do número para não pegar qualquer sequência de dígitos
   telefone: /(?<![\d])(?:\+?55[\s.-]?)?(?:\(\d{2}\)\s?|\d{2}[\s.-])?(?:9[\s.]?)?\d{4}[\s.-]\d{4}(?!\d)/g,
   cep: /(?<![\d.\/-])\d{2}\.?\d{3}-\d{3}(?![\d-])/g,
@@ -314,31 +314,71 @@ export function cnpjValido(texto) {
 }
 
 // Junta os pedaços numa linha de texto, guardando de que pedaço veio cada letra.
+// Normaliza o espaçamento antes de procurar (5ª auditoria externa): letras afastadas só pelo espaçamento (destaque,
+// letras espaçadas, margem entre dois estilos) não viram palavras separadas. Um vão entre dois pedaços da mesma
+// linha menor que VAO_LETRA da largura média das letras vizinhas não é espaço de verdade: o pedaço " " que o PDF.js
+// põe ali sai, e as letras se juntam. juntas: os pontos do texto em que isso aconteceu com um vão visível (o e-mail
+// que atravessa um deles pede "confira", porque pode ter levado a palavra vizinha).
+const VAO_LETRA = 0.42;
+const SO_ESPACO = /^\s+$/;
+const letraMedia = (p) => p.w / Math.max(1, p.str.replace(/\s/g, '').length);
+const naMesmaLinha = (a, b) => Math.abs(a.y - b.y) < Math.max(a.h, b.h) * 0.5;
+// o vão entre o fim do pedaço a e o começo do b, se os dois estão na mesma linha e quase colados; senão, null
+// semPiso: para tirar o " " do PDF.js, só a medida pela letra (o espaço de verdade de uma fonte estreita, como a
+// Georgia, fica abaixo de um quarto da altura); sem " " entre os pedaços, vale também a regra de antes
+function vaoEstreito(a, b, semPiso = false) {
+  if (!a || !b || a.eol || !naMesmaLinha(a, b)) return null;
+  const vao = b.x - (a.x + a.w);
+  const piso = semPiso ? 0 : Math.max(b.h, 1) * 0.25;
+  // o OCR já separa as palavras pelo vão que vê: só a regra de antes (um quarto da altura)
+  const limite = a.ocr || b.ocr ? Math.max(b.h, 1) * 0.25 : Math.max(VAO_LETRA * (letraMedia(a) + letraMedia(b)) / 2, piso);
+  return vao < limite && vao > -Math.max(a.h, b.h, 1) ? vao : null;
+}
 export function juntarTexto(pedacos) {
   let texto = '';
   const origem = []; // para cada letra: [índice do pedaço, posição dentro dele] ou null (espaço posto aqui)
+  const juntas = [];
+  // emendas: junções de dois pedaços com um vão de verdade entre eles, medido sem depender só do tamanho da letra
+  // (10ª auditoria externa, R10-03: entre duas células de tabela com letra de 16 pt o vão é 0,76 pt, menos que os
+  // 5% da altura que marcam as juntas, e o CPF da célula ao lado voltava a sumir)
+  const emendas = [];
+  // o pedaço vizinho de verdade, pulando o " " estreito
+  const vizinho = (i) => {
+    let j = i + 1;
+    while (pedacos[j] && SO_ESPACO.test(pedacos[j].str) && !pedacos[j].ocr && naMesmaLinha(pedacos[i], pedacos[j])) j++;
+    return pedacos[j];
+  };
+  let anterior = null;
   pedacos.forEach((p, i) => {
-    const anterior = pedacos[i - 1];
+    // o " " estreito entre dois pedaços da mesma linha (o vão é medido de um vizinho ao outro, por cima dele)
+    if (SO_ESPACO.test(p.str) && anterior && !SO_ESPACO.test(anterior.str)) {
+      const depois = vizinho(i);
+      if (depois && !SO_ESPACO.test(depois.str) && !p.eol && !p.ocr && vaoEstreito(anterior, depois, true) !== null) return;
+    }
     if (anterior) {
       // pedaços em linhas diferentes, ou longe na mesma linha, ganham um espaço entre eles
-      const mesmaLinha = Math.abs(anterior.y - p.y) < Math.max(anterior.h, p.h) * 0.5;
-      const lacuna = p.x - (anterior.x + anterior.w);
-      const juntos = mesmaLinha && !anterior.eol && lacuna < Math.max(p.h, 1) * 0.25 && lacuna > -Math.max(p.h, 1);
-      if (!juntos && !/\s$/.test(texto) && texto !== '') {
+      const vao = vaoEstreito(anterior, p);
+      if (vao === null && !/\s$/.test(texto) && texto !== '') {
         texto += ' ';
         origem.push(null);
+      } else if (vao !== null && !SO_ESPACO.test(p.str)) {
+        if (vao > Math.max(p.h, 1) * 0.05) juntas.push(texto.length);
+        if (vao > Math.min(0.3, Math.max(p.h, 1) * 0.02)) emendas.push(texto.length);
       }
     }
     // texto com espaçamento entre letras chega como "a n a @ e x . c o m": lê sem esses espaços, senão o dado
-    // passa despercebido (as palavras também se juntam, e aí a tarja sobra, nunca falta)
-    const espacado = /^\S( \S){5,}$/.test(p.str);
+    // passa despercebido (as palavras também se juntam, e aí a tarja sobra, nunca falta). Com menos letras ("r h ."),
+    // só se o pedaço está colado no vizinho: aí é parte de uma palavra destacada
+    const espacado = /^\S( \S){5,}$/.test(p.str) || (/^\S( \S)+$/.test(p.str) &&
+      (vaoEstreito(anterior, p, true) !== null || vaoEstreito(p, vizinho(i), true) !== null));
     for (let k = 0; k < p.str.length; k++) {
       if (espacado && k % 2 === 1) continue;
       texto += p.str[k];
       origem.push([i, k]);
     }
+    anterior = p;
   });
-  return { texto, origem };
+  return { texto, origem, juntas, emendas };
 }
 
 // Caixa (em pontos, origem no canto de cima) que cobre as letras [ini, fim) do texto juntado. medir(texto) dá a
@@ -698,35 +738,185 @@ function desgirar(k, ang) {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
+// O @ já está normalizado por textoDeProcura. Só dispensamos a revisão se o trecho ORIGINAL
+// inteiro for um endereço simples. Sinais como / e |, hífens de translineação e espaços ficam nas caixas.
+const EMAIL_COMUM = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const SEPARA = /[\s@()<>\[\]"«»“”,;:]/;
+const ESPACO = /\s/;
+
+// Os espaços podem vir da própria linha ou ter sido acrescentados ao juntar os pedaços do PDF.
+function quebraDeLinha(pedacos, origem, texto, fim, inicio) {
+  if (/[\r\n]/.test(texto.slice(fim, inicio))) return true;
+  const p = pedacos[origem[fim - 1][0]], q = pedacos[origem[inicio][0]];
+  return p !== q && (p.eol || Math.abs(p.y - q.y) >= Math.max(p.h, q.h) * 0.5);
+}
+
+// Dois pedaços do PDF na mesma linha, quase colados: o PDF.js põe um espaço entre eles, mas na página não há espaço
+// visível (troca de fonte ou de estilo no meio da palavra, 4ª auditoria externa). Limite incerto: o e-mail atravessa
+// e pede "confira". fim: depois da última letra da esquerda; inicio: a primeira letra da direita.
+function semEspacoVisivel(pedacos, origem, texto, fim, inicio) {
+  if (!origem[fim - 1] || !origem[inicio]) return false;
+  const [i, k] = origem[fim - 1];
+  const p = pedacos[i], q = pedacos[origem[inicio][0]];
+  if (p === q || quebraDeLinha(pedacos, origem, texto, fim, inicio)) return false;
+  // a borda direita da última letra, sem os espaços que o próprio pedaço traga no fim
+  const direita = p.x + p.w * (k + 1) / Math.max(p.str.length, 1);
+  return q.x - direita < Math.max(p.h, q.h) * 0.18;
+}
+
+// Fim de linha sem pontuação da frase, seguido de palavra que começa com letra do mesmo tipo (minúscula depois de
+// minúscula): o domínio pode continuar na linha de baixo ("exemplo.te" / "st."). Limite incerto, com "confira".
+function continuaNaLinhaDeBaixo(dominio, palavra) {
+  const ultima = dominio.slice(-1), primeira = palavra.slice(0, 1);
+  if (!/\p{L}/u.test(ultima) || !/[\p{L}\p{N}]/u.test(primeira)) return false;
+  if (/\p{N}/u.test(primeira)) return true;
+  return (ultima === ultima.toLowerCase()) === (primeira === primeira.toLowerCase());
+}
+
+// Trabalhar nos índices da página, inclusive quando há espaços de verdade dos dois lados de uma quebra.
+// Não remover os espaços do texto: caixas() precisa conhecer os pedaços em que desenhar cada parte.
+function emailInteiro(texto, arroba, limite, pedacos, origem) {
+  let ini = arroba, fim = arroba + 1, incerto = false;
+  while (ini > limite) {
+    let b = ini;
+    while (b > limite && ESPACO.test(texto[b - 1])) b--;
+    // Aspas antes do @ podem delimitar o nome inteiro, inclusive os espaços entre as palavras.
+    if (ini === arroba && /["”]/.test(texto[b - 1])) {
+      const abre = texto.lastIndexOf(texto[b - 1] === '”' ? '“' : '"', b - 2);
+      if (abre >= limite) ini = abre;
+      break;
+    }
+    let a = b;
+    while (a > limite && !SEPARA.test(texto[a - 1])) a--;
+    if (a === b || (a > 0 && texto[a - 1] === '@')) break;
+    // Ajuste da equipe (15/12/2026): na mesma linha, o espaço separa palavras e o e-mail para nele; só atravessa a
+    // quebra de linha, ou o espaço colado no próprio "@" ("nome @ exemplo . test"). Sem isso, "Contato do aluno" e
+    // "Envie para" entravam na tarja de um e-mail comum.
+    if (b < ini && ini !== arroba && !quebraDeLinha(pedacos, origem, texto, b, ini)) {
+      // a não ser que o espaço seja só a junção de dois pedaços colados: aí leva a palavra vizinha e pede "confira"
+      if (semEspacoVisivel(pedacos, origem, texto, b, ini)) { ini = a; incerto = true; }
+      break;
+    }
+    // Na mesma linha, separar o rótulo e a conjunção que vem depois de outro contato.
+    if (ini < arroba && !quebraDeLinha(pedacos, origem, texto, b, ini) && /[\p{L}\p{N}]/u.test(texto[ini])) {
+      const palavra = texto.slice(a, b);
+      if (/^e-?mail$/i.test(palavra)) break;
+      const antes = texto.slice(limite, a);
+      if (/^(e|ou)$/i.test(palavra) && ((limite && /^\s+$/.test(antes)) || /\d{4}[- ]?\d{4}\s+$/.test(antes))) break;
+    }
+    ini = a;
+  }
+
+  // Uma quebra pode vir antes ou depois do ponto, dentro do domínio ou até no sufixo.
+  // Não tomar o nome do endereço seguinte por uma continuação do domínio deste.
+  while (fim < texto.length) {
+    let a = fim;
+    while (ESPACO.test(texto[a])) a++;
+    let b = a;
+    while (b < texto.length && !SEPARA.test(texto[b])) b++;
+    if (a === b || texto[b] === '@') break;
+    // Na mesma linha, atravessar o espaço só colado no "@" ou em volta do ponto do domínio ("exemplo . test"); um
+    // pedaço curto depois do domínio, separado por espaço ("é válido"), não é continuação (ajuste da equipe).
+    if (a > fim && fim !== arroba + 1 && texto[a] !== '.' && texto[fim - 1] !== '.'
+        && !quebraDeLinha(pedacos, origem, texto, fim, a)) {
+      if (semEspacoVisivel(pedacos, origem, texto, fim, a)) { fim = b; incerto = true; }
+      break;
+    }
+    if (a > fim && /\.\s*\p{L}{2,}$/u.test(texto.slice(arroba + 1, fim))) {
+      // Até o espaço antes do próximo @ pode ser uma quebra do PDF.
+      if (/^\s+@/.test(texto.slice(b))) break;
+      const parte = texto.slice(a, b);
+      // Um domínio que já parece completo pode ter sido cortado num subdomínio ou no sufixo.
+      const continua = /^[\p{L}\p{N}\s_\-‐‑\u00ad]*\.\s*\p{L}/u.test(texto.slice(a));
+      if (/^(e|ou)$/i.test(parte) && ESPACO.test(texto[b]) && !quebraDeLinha(pedacos, origem, texto, fim, a)
+          && (!continua || /^\s+[^\s@]+@/.test(texto.slice(b)))) break;
+      // a pontuação da frase colada no pedaço ("st.") não conta para saber se ele continua o sufixo
+      const semPonto = parte.replace(/[.!?,;:'’]+$/u, '');
+      if (!continua && !/^\p{L}{1,2}$/u.test(semPonto)) {
+        if (!quebraDeLinha(pedacos, origem, texto, fim, a) || !continuaNaLinhaDeBaixo(texto.slice(arroba + 1, fim), semPonto)) break;
+        // a palavra que abre o endereço seguinte ("campo'" / "arquivo@...", "pré-" / "teste@...") fica com ele
+        if (/[-‐‑\u00ad'’/|]$/u.test(parte) || /^\s+[^\s@]*@/.test(texto.slice(b))) break;
+        fim = b;
+        incerto = true;
+        break;
+      }
+      if (quebraDeLinha(pedacos, origem, texto, fim, a)) incerto = true;
+    }
+    fim = b;
+  }
+  while (fim > arroba + 1 && /[.!?'’]/.test(texto[fim - 1])) fim--;
+  return [ini, fim, incerto];
+}
+
+// Rede de segurança do e-mail (5ª auditoria externa, estratégia da gestão): além do endereço que a regra achou, a
+// tarja vai da última separação clara antes dele até a primeira depois, nas linhas envolvidas. Separação clara: o
+// espaço que sobrou da normalização (juntarTexto), a pontuação que fecha o trecho (vírgula, ponto e vírgula, dois
+// pontos, parênteses, aspas) e a ponta da linha. "/" e "|" não separam (podem estar no nome): dois contatos colados
+// ("a@exemplo.test/b@exemplo.test") viram um trecho só, e nada entre os dois "@" fica sem tarja. A pontuação da
+// frase nas pontas sai. Uma palavra minúscula terminada em ponto, logo antes do nome e separada por um espaço só
+// ("financeiro. campus@..."), também entra: pode ser o começo do endereço com um espaço fino. Devolve [ini, fim,
+// cresceu]; quem cresce pede "confira".
+const CLARO = /[\s()<>\[\]"«»“”,;:]/;
+function coberturaDeSeguranca(texto, ini, fim, limite, pedacos, origem) {
+  let s = ini, e = fim;
+  while (s > limite && !CLARO.test(texto[s - 1])) s--;
+  while (e < texto.length && !CLARO.test(texto[e])) e++;
+  while (e > fim && /[.,!?'’"”/|]/.test(texto[e - 1])) e--;
+  while (s < ini && /[.,'’"“/|]/.test(texto[s])) s++;
+  // a palavra com ponto antes do nome, a um espaço de distância, na mesma linha
+  if (s - 2 >= limite && /\s/.test(texto[s - 1]) && !/\s/.test(texto[s - 2]) && !quebraDeLinha(pedacos, origem, texto, s - 1, s)) {
+    let a = s - 1;
+    while (a > limite && !CLARO.test(texto[a - 1])) a--;
+    if (/^[\p{Ll}\p{N}][\p{Ll}\p{N}._-]*\.$/u.test(texto.slice(a, s - 1))) s = a;
+  }
+  return [s, e, s < ini || e > fim];
+}
+
+function dentroDeOutro(achados, ini, fim) {
+  return achados.find((a) => ini >= a.ini && fim <= a.fim);
+}
+
 // pedacos: [{str, x, y, w, h, eol, ang?}], ang = direção do texto em radianos (0 = deitado, da esquerda para a
 // direita); tipos: lista de chaves de TIPOS a procurar; medir(texto, pedaço): ver caixas().
 // Devolve [{tipo, ini, fim, caixas}] sem trechos repetidos.
 // termos (opcional): { lista, palavraInteira, semAcento }, a lista de nomes e endereços do usuário.
 // Um achado só é descartado se estiver inteiro dentro de outro (um CPF não vira também telefone). Se só encostar
 // num já achado, entra também: o nome "Ana" no começo de um e-mail não pode impedir que o e-mail inteiro seja tarjado.
-// O e-mail vai até o espaço ou a pontuação que separa palavras; o ponto final da frase fica de fora.
-const EMAIL_COMUM = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/;
-const SEPARA = /[\s()<>\[\]{}"«»,;:|\/]/;
-function bordaDaPalavra(texto, ini, fim) {
-  while (ini > 0 && !SEPARA.test(texto[ini - 1])) ini--;
-  while (fim < texto.length && !SEPARA.test(texto[fim])) fim++;
-  while (fim > ini && /[.!?'’]/.test(texto[fim - 1])) fim--;
-  return [ini, fim];
+const LETRA_DO_NOME = /[A-Za-z0-9._%+'’\-]/;
+// juntas: as emendas entre pedaços separados por um vão de verdade (a partir de 0,3 pt, ou 2% da letra se menor). Uma emenda entre o número e o "@" quer dizer outra
+// palavra (duas colunas de uma tabela com o CPF e o e-mail, a 1,3 pt uma da outra), e o número continua CPF (9ª
+// auditoria externa, R9-01: a 1.2.4 separava as colunas pelo vão)
+function pertoDoEmail(texto, ini, fim) {
+  let j = fim;
+  while (j < texto.length && /\s/.test(texto[j])) j++;
+  if (j > fim && /[@＠]/.test(texto[j] || '')) return true;
+  let k = ini - 1;
+  while (k >= 0 && /\s/.test(texto[k])) k--;
+  return k < ini - 1 && /[@＠]/.test(texto[k] || '');
+}
+function coladoAoEmail(texto, ini, fim, juntas = []) {
+  const emenda = (a, b) => juntas.some((j) => j >= a && j <= b);
+  if (/[@＠]/.test(texto[ini - 1] || '')) return !emenda(ini, ini);
+  let j = fim;
+  while (j < texto.length && LETRA_DO_NOME.test(texto[j])) j++;
+  return /[@＠]/.test(texto[j] || '') && !emenda(fim, j);
 }
 
-function dentroDeOutro(tomados, ini, fim) {
-  return tomados.some(([a, b]) => ini >= a && fim <= b);
+// Número com a pontuação do documento (831.975.872-60, 19.808.456/0001-00), começando uma palavra e seguido de letra: a
+// pontuação diz onde ele acaba, mesmo colado ao nome do endereço da célula vizinha, sem vão nenhum no PDF. É oferecido
+// com "confira" (11ª auditoria externa, R11-04: a 1.2.4 achava). Só algarismos, ou o "@" logo depois do número, continua
+// sendo do endereço.
+function pontuadoAntesDeNome(texto, ini, fim) {
+  return /[^\dXx]/.test(texto.slice(ini, fim)) && /\p{L}/u.test(texto[fim] || '') && !LETRA_DO_NOME.test(texto[ini - 1] || '');
 }
 
 export function procurar(pedacosPagina, tipos = Object.keys(TIPOS), medir = null, termos = null) {
   const pedacos = pedacosPagina.map(noQuadroDaLinha);
-  const { texto, origem } = juntarTexto(pedacos);
-  const tomados = [];
+  const { texto, origem, juntas, emendas } = juntarTexto(pedacos);
   const achados = [];
   if (termos?.lista?.length) {
     for (const [ini, fim, falta] of acharTermos(texto, termos)) {
-      if (dentroDeOutro(tomados, ini, fim)) continue;
-      tomados.push([ini, fim]);
+      if (dentroDeOutro(achados, ini, fim)) continue;
       achados.push({ tipo: 'termo', ini, fim, trecho: texto.slice(ini, fim), caixas: caixas(pedacos, origem, ini, fim, medir, falta) });
     }
   }
@@ -738,12 +928,12 @@ export function procurar(pedacosPagina, tipos = Object.keys(TIPOS), medir = null
     if (!tipos.includes(tipo)) continue;
     if (tipo === 'email' && ocr) {
       for (const [ini, fim] of emailsDoOcr(texto)) {
-        if (dentroDeOutro(tomados, ini, fim)) continue;
-        tomados.push([ini, fim]);
+        if (dentroDeOutro(achados, ini, fim)) continue;
         achados.push({ tipo, ini, fim, trecho: texto.slice(ini, fim), caixas: caixas(pedacos, origem, ini, fim, medir) });
       }
     }
     const re = new RegExp(PADROES[tipo].source, PADROES[tipo].flags);
+    let fimEmail = 0;
     for (const m of procuravel.matchAll(re)) {
       let ini = m.index;
       let fim = ini + m[0].length;
@@ -753,20 +943,231 @@ export function procurar(pedacosPagina, tipos = Object.keys(TIPOS), medir = null
         fim = ini + m[1].length;
       }
       if (CONFERIR[tipo] && !CONFERIR[tipo](procuravel.slice(ini, fim))) continue;
+      // número colado ao nome de um endereço (onze algarismos e logo o "@"): é parte do e-mail, que fica no aviso para a
+      // tarja à mão; uma sugestão só do número tarjaria metade do endereço (8ª auditoria externa, controle do R8-01)
       let revisar;
+      if (tipo !== 'email' && coladoAoEmail(procuravel, ini, fim, emendas)) {
+        if (!pontuadoAntesDeNome(procuravel, ini, fim)) continue;
+        revisar = 'endereco';
+      }
+      // número com um "@" logo depois (ou antes) só com espaço ou quebra de linha no meio: pode ser parte de um
+      // endereço partido; a sugestão sai com "confira" (9ª auditoria externa, R9-06)
+      if (tipo !== 'email' && tipo !== 'termo' && pertoDoEmail(procuravel, ini, fim)) revisar = 'endereco';
       if (tipo === 'email') {
-        // a letra que o padrão não conhece (acento, apóstrofo) cortava o endereço, e o começo ficava à mostra sem
-        // aviso (auditoria externa de 15/12/2026, achado 02): a sugestão vai até a borda da palavra e pede conferência
-        const [a, b] = bordaDaPalavra(texto, ini, fim);
-        if (a !== ini || b !== fim || !EMAIL_COMUM.test(texto.slice(a, b))) [ini, fim, revisar] = [a, b, 'borda'];
+        let incerto, cobriu;
+        [ini, fim, incerto] = emailInteiro(procuravel, ini, fimEmail, pedacos, origem);
+        // cobertura de segurança (5ª auditoria): do "@" até a separação clara de cada lado
+        [ini, fim, cobriu] = coberturaDeSeguranca(procuravel, ini, fim, fimEmail, pedacos, origem);
+        fimEmail = fim;
+        if (incerto || cobriu || juntas.some((j) => j > ini && j < fim) || !EMAIL_COMUM.test(texto.slice(ini, fim))) revisar = 'borda';
+        // juntarTexto suprimiu os espaços entre letras. Os índices do pedaço ainda mostram os saltos.
+        for (let j = ini + 1; !revisar && j < fim; j++) {
+          const antes = origem[j - 1], depois = origem[j];
+          if (antes[0] === depois[0] && depois[1] !== antes[1] + 1) revisar = 'borda';
+        }
       }
       const trecho = texto.slice(ini, fim);
-      if (dentroDeOutro(tomados, ini, fim)) continue;
-      tomados.push([ini, fim]);
+      const anterior = dentroDeOutro(achados, ini, fim);
+      if (anterior) {
+        if (revisar) anterior.revisar = revisar;
+        continue;
+      }
       achados.push({ tipo, ini, fim, trecho, caixas: caixas(pedacos, origem, ini, fim, medir), ...(revisar && { revisar }) });
     }
   }
   return achados.sort((a, b) => a.ini - b.ini);
+}
+
+// Rede pelos pixels (6ª auditoria externa, decisão do professor de 16/12/2026). A caixa do e-mail sai da camada de
+// texto, com a posição de cada letra estimada numa fonte parecida; em Trebuchet, Cambria, Calibri e outras, o começo
+// ficava até 14 pt atrasado e "lic" sobrava à vista. Aqui as duas pontas se prendem à tinta de verdade da linha, na
+// página desenhada: a tarja vai até o vão de palavra mais perto, medido na própria linha (não num número fixo). Na
+// dúvida, cobre a linha inteira (só a faixa dela) e pede "confira": palavra vizinha estreita (letras espaçadas em
+// destaque, "t i ." antes do nome) ou linha sem vão de palavra para comparar com mais de um pedaço de tinta.
+// k: a caixa (pontos, origem no canto de cima); tinta: { largura, altura, escala, lum } da página desenhada com texto.
+// Devolve { caixa, duvida }.
+export function prenderATinta(k, tinta) {
+  const { largura, altura, escala, lum } = tinta;
+  const nada = { caixa: k, duvida: false };
+  const fp = (k.h / 1.49) * escala;   // o tamanho da letra, em pixels
+  const y0 = Math.max(0, Math.floor((k.y + 0.2 * k.h) * escala));
+  const y1 = Math.min(altura, Math.ceil((k.y + 0.8 * k.h) * escala));
+  const xa = Math.max(0, Math.floor(k.x * escala)), xb = Math.min(largura, Math.ceil((k.x + k.w) * escala));
+  if (y1 - y0 < 2 || xb <= xa || fp < 2) return nada;
+  // fundo e tinta da faixa da linha, a página inteira de largura (o mesmo critério do ajustarATinta)
+  const conta = new Uint32Array(256);
+  for (let y = y0; y < y1; y++) for (let x = 0; x < largura; x++) conta[lum[y * largura + x]]++;
+  const n = (y1 - y0) * largura;
+  let fundo = 0;
+  for (let s = 0; fundo < 255 && (s += conta[fundo]) < 0.6 * n;) fundo++;
+  let escura = 0;
+  while (escura < 255 && !conta[escura]) escura++;
+  if (fundo - escura < 30) return nada;
+  const limiar = fundo - Math.max(30, 0.25 * (fundo - escura));
+  const col = new Uint8Array(largura);
+  for (let x = 0; x < largura; x++) {
+    for (let y = y0; y < y1; y++) if (lum[y * largura + x] < limiar) { col[x] = 1; break; }
+  }
+  // o trecho da linha em volta da caixa: a tinta ligada por vãos de até 3 letras (mais que isso é outra coluna)
+  const longe = 3 * fp;
+  let s0 = xa, s1 = xb;
+  for (let x = xa - 1, vazio = 0; x >= 0 && vazio <= longe; x--) { if (col[x]) { s0 = x; vazio = 0; } else vazio++; }
+  for (let x = xb, vazio = 0; x < largura && vazio <= longe; x++) { if (col[x]) { s1 = x + 1; vazio = 0; } else vazio++; }
+  // pedaços de tinta e os vãos entre eles, no trecho
+  const pedacos = [];
+  for (let x = s0; x < s1; x++) {
+    if (!col[x]) continue;
+    const ini = x;
+    while (x < s1 && col[x]) x++;
+    pedacos.push([ini, x]);
+  }
+  if (!pedacos.length) return nada;
+  const vaos = pedacos.slice(1).map((q, i) => q[0] - pedacos[i][1]);
+  // vão de palavra, medido na própria linha: os vãos se dividem em dois grupos (entre letras e entre palavras), e o
+  // limite fica no maior salto entre eles. Sem salto claro (linha de uma palavra só, ou de letras espaçadas), um quarto
+  // da letra. Em maiúsculas, muitos vãos entre letras passam de 0,15 da letra, e a mediana picava as palavras.
+  // (o salto tem de ir de um vão de letra, até 0,2 da letra, a um vão de palavra, a partir de 0,2)
+  const ordem = vaos.filter((v) => v > 0).sort((a, b) => a - b);
+  let vaoPalavra = 0.25 * fp, salto = 1.4;
+  for (let i = 1; i < ordem.length; i++) {
+    const r = ordem[i] / ordem[i - 1];
+    if (r > salto && ordem[i - 1] <= 0.2 * fp && ordem[i] >= 0.2 * fp) { salto = r; vaoPalavra = Math.sqrt(ordem[i] * ordem[i - 1]); }
+  }
+  const palavras = [];
+  pedacos.forEach((q, i) => {
+    if (i && vaos[i - 1] < vaoPalavra) palavras.at(-1)[1] = q[1];
+    else palavras.push([q[0], q[1]]);
+  });
+  // as palavras que a caixa toca, e as vizinhas de cada lado
+  // (só conta a palavra que a caixa cobre em boa parte: a caixa estimada pode começar um pouco antes, na ponta da
+  // palavra anterior, e aí as vizinhas mudariam)
+  const sobre = (w) => Math.min(w[1], xb) - Math.max(w[0], xa);
+  let tocadas = palavras.map((w, i) => (sobre(w) >= 0.4 * (w[1] - w[0]) ? i : -1)).filter((i) => i >= 0);
+  if (!tocadas.length) tocadas = palavras.map((w, i) => (sobre(w) > 0 ? i : -1)).filter((i) => i >= 0);
+  if (!tocadas.length) return nada;
+  const i0 = tocadas[0], i1 = tocadas.at(-1);
+  // dúvida: duas "palavras" estreitas seguidas encostadas no endereço, de um lado ou do outro ("t i .", "s u p o r t e -":
+  // letras espaçadas em destaque). Uma palavra de uma letra só ("À", "E") sozinha não é dúvida
+  const estreita = (w) => w && w[1] - w[0] < 0.75 * fp;
+  const duvida = (estreita(palavras[i0 - 1]) && estreita(palavras[i0 - 2])) || (estreita(palavras[i1 + 1]) && estreita(palavras[i1 + 2]));
+  const esq = duvida ? s0 : palavras[i0][0], dir = duvida ? s1 : palavras[i1][1];
+  const folga = 0.15 * fp;
+  const x = Math.min(k.x, (esq - folga) / escala), fim = Math.max(k.x + k.w, (dir + folga) / escala);
+  return { caixa: { ...k, x, w: fim - x }, duvida };
+}
+
+// Endereço partido na virada da página (5ª auditoria externa): a procura lê uma página por vez, e um e-mail com o
+// começo no fim de uma página ("financeiro.") e o resto no começo da seguinte ("campus@...") saía coberto só na
+// segunda. Aqui a última linha do corpo da página a e a primeira do corpo da b são lidas como duas linhas seguidas (o
+// fim da página conta como quebra de linha). O rodapé e o cabeçalho ficam de fora da junção (6ª auditoria: o
+// "Página 1 de 2" ficava no lugar da última linha, e o endereço saía cortado, ou a tarja ia para o "2"): número de
+// página e linha que se repete nas duas páginas, na faixa de cima ou de baixo. Todo e-mail que encosta na virada é
+// dúvida: a tarja cobre a linha inteira do corpo nas duas páginas, com "confira" nas duas (decisão do professor de
+// 16/12/2026). alturaA, alturaB: a altura das páginas, em pontos. Devolve { a: [achados da página a], b: [da b] }.
+const NUMERO_PAGINA = /^\s*(?:[-–—(]\s*)?(?:p(?:á|a)g(?:ina)?\.?\s*)?\d{1,4}(?:\s*(?:de|of|\/)\s*\d{1,4})?(?:\s*[-–—)])?\s*$/i;
+function linhasDe(ps) {
+  const linhas = [];
+  for (const p of ps) {
+    const l = linhas.find((m) => naMesmaLinha(m[0], p));
+    if (l) l.push(p); else linhas.push([p]);
+  }
+  return linhas.map((l) => ({ ps: l, y: l[0].y, texto: l.map((p) => p.str).join(' ').replace(/\s+/g, ' ').trim() }))
+    .filter((l) => l.texto);
+}
+function semMargens(linhas, outras, altura) {
+  const repetida = (l) => { const s = l.texto.replace(/\d+/g, '#'); return outras.some((o) => Math.abs(o.y - l.y) < 3 && o.texto.replace(/\d+/g, '#') === s); };
+  const naMargem = (l) => !altura || l.y < 0.15 * altura || l.y > 0.85 * altura;
+  return linhas.filter((l) => !(naMargem(l) && (NUMERO_PAGINA.test(l.texto) || repetida(l))));
+}
+const caixaDaLinha = (ps) => {
+  const h = Math.max(...ps.map((p) => p.h));
+  const x0 = Math.min(...ps.map((p) => p.x)), x1 = Math.max(...ps.map((p) => p.x + p.w));
+  const y = Math.max(...ps.map((p) => p.y));
+  // das ascendentes (até 0,8 da letra acima da linha de base) às descendentes, sem chegar à linha vizinha
+  return { x: x0 - 0.3 * h, y: y - 0.95 * h, w: x1 - x0 + 0.6 * h, h: 1.3 * h };
+};
+// E-mail no começo ou no fim do texto da página (7ª auditoria externa): o endereço pode continuar na página de antes
+// ou na de depois, mesmo quando a virada não se lê (rodapé ou cabeçalho que muda de uma página para a outra). Diz se
+// não há texto do corpo acima do endereço (antes) ou abaixo dele (depois); as faixas de 15% em cima e embaixo e o
+// número de página não contam. Serve só para o aviso das páginas com e-mail: errar para mais é barato.
+export function emailNaPonta(achado, pedacos, altura) {
+  const ks = achado.caixas || [];
+  if (!ks.length || !altura) return { antes: false, depois: false };
+  const topo = Math.min(...ks.map((k) => k.y));
+  const fundo = Math.max(...ks.map((k) => k.y + k.h));
+  const corpo = pedacos.filter((p) => String(p.str || '').trim() && !NUMERO_PAGINA.test(p.str) &&
+    p.y > 0.15 * altura && p.y < 0.85 * altura);
+  // como na virada: o texto só corre para a página seguinte se acaba na parte de baixo da folha (60%), e só vem da
+  // anterior se começa na parte de cima (40%)
+  return {
+    antes: topo < 0.4 * altura && !corpo.some((p) => p.y < topo - 0.2 * (p.h || 0)),
+    depois: fundo > 0.6 * altura && !corpo.some((p) => p.y - 0.8 * (p.h || 0) > fundo),
+  };
+}
+
+// Endereço partido na virada com outro texto entre as duas partes (8ª auditoria externa, R8-03): uma nota, um
+// rodapé de seção ou um parêntese abaixo da linha do endereço, na página A, e o resto do domínio no alto da página B
+// (a linha do contato acaba em ".ex", vem uma seção NOTAS, e a página B começa por "emplo.test"). As duas páginas
+// entram no aviso quando:
+// - um e-mail de A fecha a sua linha e uma linha da metade de cima de B começa por um
+//   pedaço de domínio (minúsculas, sem espaço, com ponto, ou curto e sozinho na linha: "emplo.test", "st");
+// - ou um e-mail de B abre a sua linha, na metade de cima, e uma linha da metade de baixo de A termina por um pedaço
+//   de nome de endereço colado ("comunicacao.", "pre-", "nome_").
+// emailsA e emailsB: os achados de e-mail de cada página (com as caixas). Serve só ao aviso: errar para mais é barato.
+export function emailNaQuebra(emailsA, pedacosA, alturaA, emailsB, pedacosB, alturaB) {
+  const deitados = (ps) => ps.filter((p) => String(p.str || '').trim() && !p.ang && !NUMERO_PAGINA.test(p.str));
+  const la = linhasDe(deitados(pedacosA)), lb = linhasDe(deitados(pedacosB));
+  const linhaDe = (linhas, k) => linhas.find((l) => l.y >= k.y - 0.1 * k.h && l.y <= k.y + 1.1 * k.h);
+  const fechaLinha = (linhas, k) => {
+    const l = linhaDe(linhas, k);
+    return !!l && Math.max(...l.ps.map((p) => p.x + p.w)) <= k.x + k.w + k.h;
+  };
+  const abreLinha = (linhas, k) => {
+    const l = linhaDe(linhas, k);
+    return !!l && Math.min(...l.ps.map((p) => p.x)) >= k.x - k.h;
+  };
+  // (qualquer altura da folha: o pedaço de domínio no alto de B já é o sinal forte; uma ficha curta acaba no alto)
+  const fimA = emailsA.some((e) => (e.caixas || []).some((k) => fechaLinha(la, k)));
+  const restoNoAlto = alturaB && lb.some((l) => {
+    if (l.y >= 0.5 * alturaB) return false;
+    const pal = l.texto.split(' ');
+    return /^[a-z0-9][a-z0-9._-]*$/.test(pal[0]) && !pal[0].includes('@') &&
+      (/\.[a-z]/.test(pal[0]) || (pal.length === 1 && pal[0].length <= 4));
+  });
+  // (a caixa do e-mail pode começar na linha de cima, quando a procura junta a última palavra dela ao endereço)
+  const inicioB = alturaB && emailsB.some((e) => (e.caixas || []).some((k) => k.y < 0.5 * alturaB && abreLinha(lb, k)));
+  const comecoEmBaixo = alturaA && la.some((l) => l.y > 0.5 * alturaA && /(^|\s)[a-z0-9][a-z0-9._%+'-]*[._-]$/.test(l.texto));
+  const sim = (fimA && restoNoAlto) || (inicioB && comecoEmBaixo);
+  return { a: !!sim, b: !!sim };
+}
+
+export function emailsNaVirada(pedacosA, pedacosB, medir = null, alturaA = 0, alturaB = 0) {
+  const vazio = { a: [], b: [] };
+  const deitados = (ps) => ps.filter((p) => p.str && !p.ang);
+  const la = linhasDe(deitados(pedacosA)), lb = linhasDe(deitados(pedacosB));
+  const corpoA = semMargens(la, lb, alturaA).sort((m, n) => m.y - n.y);
+  const corpoB = semMargens(lb, la, alturaB).sort((m, n) => m.y - n.y);
+  if (!corpoA.length || !corpoB.length) return vazio;
+  // só há virada se o texto corre de uma página para a outra: a última linha do corpo na parte de baixo da página a, e a
+  // primeira na parte de cima da b (uma ficha que acaba no alto da folha não continua na página seguinte)
+  if ((alturaA && corpoA.at(-1).y < 0.6 * alturaA) || (alturaB && corpoB[0].y > 0.4 * alturaB)) return vazio;
+  const linhaA = corpoA.at(-1).ps, linhaB = corpoB[0].ps;
+  const baixo = Math.max(...linhaA.map((p) => p.y + p.h));
+  const desloc = baixo + 1000 - Math.min(...linhaB.map((p) => p.y - p.h));
+  const juntos = [...linhaA.map((p, i) => ({ ...p, eol: p.eol || i === linhaA.length - 1 })), ...linhaB.map((p) => ({ ...p, y: p.y + desloc }))];
+  const r = { a: [], b: [] };
+  // onde termina a página a no texto juntado: e-mail que chega até a última letra dela, ou que começa na primeira da
+  // b, encosta na virada (a pontuação da frase no fim, que o e-mail não leva, separa de verdade)
+  const fimA = juntarTexto(linhaA).texto.length;
+  for (const ach of procurar(juntos, ['email'], medir)) {
+    const ka = ach.caixas.filter((k) => k.y < baixo + 500), kb = ach.caixas.filter((k) => k.y >= baixo + 500);
+    const encosta = (ka.length && ach.fim >= fimA) || (kb.length && ach.ini <= fimA + 1);
+    if (!(ka.length && kb.length) && !encosta) continue;
+    const base = { tipo: 'email', trecho: ach.trecho, revisar: 'linha', virada: true };
+    r.a.push({ ...base, ini: ach.ini, fim: ach.fim, caixas: [caixaDaLinha(linhaA)] });
+    r.b.push({ ...base, ini: 0, fim: 0, caixas: [caixaDaLinha(linhaB)] });
+  }
+  return r;
 }
 
 // Seleção de texto com o cursor: as letras do ponto a até o ponto b ([x, y] em pontos), na ordem de leitura, viram

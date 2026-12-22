@@ -35,7 +35,9 @@ try {
     const e = document.getElementById('entradaTermos'); e.files = dt.files; e.dispatchEvent(new Event('change')); })()`);
   await ate(`document.getElementById('infoTermos').textContent === '2 termo(s) na lista.'`, 'importar a lista de termos');
   assert.equal(await js(`localStorage.getItem('tarja-livre.termos')`), null, 'lista não gravada sem pedir');
-  // computador dividido: guardar pergunta antes; Cancelar não guarda
+  // computador dividido: guardar pergunta antes; Cancelar não guarda (só no programa: a versão HTML não tem a opção, ver
+  // o e2e_apagar_tudo)
+  if (process.env.TARJA_EXE) {
   nav.responder(false);
   await clicar('termoGuardar');
   assert.equal(await js(`document.getElementById('termoGuardar').checked`), false, 'Cancelar deixa desmarcado');
@@ -46,6 +48,7 @@ try {
   assert.match(await js(`localStorage.getItem('tarja-livre.termos') || ''`), /Rua das Flores/, 'lista guardada quando pedido');
   await clicar('termoGuardar');
   assert.equal(await js(`localStorage.getItem('tarja-livre.termos')`), null, 'desmarcar apaga a lista guardada');
+  }
   await clicar('btLimparTermos');
   assert.equal(await texto('infoTermos'), 'Nenhum termo.');
 
@@ -79,17 +82,21 @@ try {
   assert.equal(await js(`document.getElementById('btSalvar').disabled`), true, 'Salvar travado logo ao abrir');
   assert.equal(await js(`document.getElementById('revisei').disabled`), true, 'Revisei travado antes de ver tudo');
 
-  // procura: CPF e e-mail na página 1, telefone e CNPJ na 2, nada na 3 (sem texto)
+  // procura: CPF na página 1, telefone e CNPJ na 2, nada na 3 (sem texto); o e-mail da página 1 não vira sugestão,
+  // só entra no aviso, para a tarja à mão (decisão do professor de 16/12/2026)
   await clicar('btProcurar');
   await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'procura terminar');
   const resumo = await js(`document.getElementById('resumoAchados').textContent`);
-  assert.match(resumo, /^4 pendente/, 'quatro sugestões: ' + resumo);
-  for (const t of ['CPF 1', 'CNPJ 1', 'E-mail 1', 'Telefone 1']) assert.ok(resumo.includes(t), t + ' em ' + resumo);
+  assert.match(resumo, /^3 pendente/, 'três sugestões: ' + resumo);
+  for (const t of ['CPF 1', 'CNPJ 1', 'Telefone 1']) assert.ok(resumo.includes(t), t + ' em ' + resumo);
+  assert.ok(!resumo.includes('E-mail'), 'e-mail fora das sugestões: ' + resumo);
+  assert.equal(await js(`document.getElementById('avisoEmail').hidden ? '' : document.getElementById('avisoEmail').textContent`),
+    'Há endereço de e-mail na página 1: tarje à mão.', 'aviso do e-mail');
   await captura('2-sugestoes.png');
 
-  // revisão em lista: as 4 sugestões aparecem com o trecho; desmarcar o telefone e aceitar só as marcadas
+  // revisão em lista: as 3 sugestões aparecem com o trecho; desmarcar o telefone e aceitar só as marcadas
   const lista = await js(`[...document.querySelectorAll('#listaSugestoes .sugestao')].map((l) => l.textContent)`);
-  assert.equal(lista.length, 4, 'quatro linhas na lista: ' + lista.join(' / '));
+  assert.equal(lista.length, 3, 'três linhas na lista: ' + lista.join(' / '));
   assert.ok(lista.some((l) => l.includes('p. 2') && l.includes('Telefone') && l.includes('(00) 91234-5678')), 'linha do telefone');
   await js(`[...document.querySelectorAll('#listaSugestoes .sugestao')].find((l) => l.textContent.includes('Telefone')).querySelector('input').click()`);
   await clicar('btAceitarMarcadas');
@@ -100,9 +107,12 @@ try {
   await js(`document.querySelectorAll('.mini-pag')[0].click()`);
   await ate(`document.getElementById('tela').dataset.pagina === '1'`, 'voltar à página 1');
 
-  await clicar('btAceitarTodas');
-  await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar todas');
-  // uma tarja à mão sobre o nome, com o mouse
+  // sem "Aceitar todas" desde a 1.2.5: marcar de novo o telefone e aceitar as marcadas
+  await js(`[...document.querySelectorAll('#listaSugestoes .sugestao')].find((l) => l.textContent.includes('Telefone')).querySelector('input').click()`);
+  await clicar('btAceitarMarcadas');
+  await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar a que faltava');
+  // uma tarja à mão sobre o nome e outra sobre a linha do e-mail, com o mouse
+  await arrastar(0.09, 0.183, 0.5, 0.212);
   await arrastar(0.09, 0.125, 0.45, 0.15);
   await ate(`document.querySelector('.mini-pag .selo')?.textContent === '3'`, 'tarja à mão contar na miniatura');
 
@@ -117,6 +127,17 @@ try {
   await ate(`document.getElementById('infoVistas').textContent === '2 de 3'`, 'ver a página 2');
   await tecla('ArrowRight', 'ArrowRight', 39);
   await ate(`document.getElementById('infoVistas').textContent === '3 de 3'`, 'ver as 3 páginas');
+  // conferência página por página (decisão do professor de 17/12/2026): ver todas não basta; cada página é confirmada
+  // com "Conferi esta página" (aqui pela tecla C, que confirma e vai para a próxima ainda não conferida)
+  assert.equal(await js(`document.getElementById('revisei').disabled`), true, 'Revisei travado até conferir cada página');
+  assert.equal(await texto('infoConferidas'), '0 de 3', 'nenhuma página conferida ainda');
+  for (let k = 1; k <= 3; k++) {
+    // uma pressão por página: a próxima espera a página seguinte aparecer inteira (10ª auditoria, R10-02)
+    await ate(`!document.getElementById('btConferiPagina').disabled`, `página pronta para conferir (${k})`);
+    await tecla('c', 'KeyC', 67);
+    await ate(`document.getElementById('infoConferidas').textContent === '${k} de 3'`, `conferir a página ${k}`);
+  }
+  assert.equal(await js(`document.querySelectorAll('.mini-pag.conferida').length`), 3, 'as três miniaturas marcadas como conferidas');
   assert.equal(await js(`document.getElementById('revisei').disabled`), false, 'Revisei liberado');
   await clicar('revisei');
   assert.equal(await js(`document.getElementById('btSalvar').disabled`), false, 'Salvar liberado');
@@ -127,6 +148,8 @@ try {
   await ate(`document.getElementById('tela').dataset.pagina === '1'`, 'voltar à página 1');
   await arrastar(0.6, 0.5, 0.7, 0.55);
   assert.equal(await js(`document.getElementById('revisei').checked`), false, 'mudança desmarca o Revisei');
+  assert.equal(await texto('infoConferidas'), '2 de 3', 'a página que mudou volta a pedir conferência');
+  assert.equal(await js(`document.getElementById('revisei').disabled`), true, 'Revisei travado de novo até conferir a página que mudou');
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2 });
   await ate(`document.querySelector('.mini-pag .selo')?.textContent === '3'`, 'Ctrl+Z desfazer a tarja extra');
@@ -239,6 +262,15 @@ try {
   assert.equal(exame.selecao.exemploClaros, 0, '"exemplo" coberto inteiro pela seleção de texto');
   assert.ok(exame.selecao.declaracaoClaros > 0, '"Declaração" continua visível (a seleção não passou do ponto)');
   assert.match(folha, /Página 3: 1 tarja/, 'folha conta a tarja da página inteira');
+  assert.match(folha.replace(/\s+/g, ' '), /Conferência página por página: as 3 página\(s\) foram confirmadas uma a uma/, 'folha registra a conferência de cada página');
+  // 1.2.5: a folha separa as tarjas marcadas à mão das que vieram da busca (as 3 sugestões aceitas; o e-mail foi tarjado à mão)
+  const origem = folha.match(/Tarjas: (\d+) \((\d+) marcadas à mão, (\d+) vindas da busca automática: (\d+) abertas uma a uma e (\d+) aceitas sem abrir\)/);
+  assert.ok(origem, 'folha com a origem das tarjas: ' + folha.slice(0, 400));
+  assert.equal(Number(origem[3]), 3, 'as 3 sugestões aceitas contam como vindas da busca');
+  assert.equal(Number(origem[1]), Number(origem[2]) + Number(origem[3]), 'à mão mais da busca dá o total');
+  // 7ª auditoria: 2 foram aceitas em grupo ("Aceitar marcadas") sem abrir; o telefone foi aberto na lista antes
+  assert.equal(Number(origem[4]) + Number(origem[5]), 3, 'abertas mais em grupo dá as da busca');
+  assert.ok(Number(origem[5]) >= 1, 'a folha não declara como abertas as aceitas em grupo sem abrir: ' + origem[0]);
   assert.match(folha, /leu de novo as 3 página\(s\) refeitas e encontrou 0 caracteres/, 'folha registra a conferência automática');
   assert.match(await texto('infoConferido'), /0 caracteres de texto nas 3 página/, 'painel mostra a conferência');
   assert.ok(folha.includes(hash), 'folha com o SHA-256 do original');

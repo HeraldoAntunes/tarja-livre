@@ -41,7 +41,7 @@ BT
 0 Tc 100 Tz
 1 0 0 1 60 690 Tm
 3 Tr (E-mail: ) Tj
-0 Tr (fulano.teste@exemplo.test) Tj
+3 Tr (fulano.teste@exemplo.test) Tj
 3 Tr ( ou telefone ) Tj
 0 Tr (\(00\) 91234-5678) Tj
 ET
@@ -74,7 +74,7 @@ BT
 1.2 Tc 100 Tz
 1 0 0 1 60 565 Tm
 3 Tr (E-mail espaçado: ) Tj
-0 Tr (ana.exemplo@escola.test) Tj
+3 Tr (ana.exemplo@escola.test) Tj
 ET
 BT
 /F1 12 Tf
@@ -144,7 +144,7 @@ BT
 3 Tr (Contato: ) Tj
 0 Tr (\(00\) 91234-5678) Tj
 3 Tr ( e ) Tj
-0 Tr (joana.exemplo@exemplo.test) Tj
+3 Tr (joana.exemplo@exemplo.test) Tj
 ET
 endstream
 endobj
@@ -174,7 +174,7 @@ BT
 0 Tc 100 Tz
 1 0 0 1 60 780 Tm
 3 Tr (E-mail na página girada: ) Tj
-0 Tr (beltrano@exemplo.test) Tj
+3 Tr (beltrano@exemplo.test) Tj
 ET
 endstream
 endobj

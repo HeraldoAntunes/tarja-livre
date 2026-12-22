@@ -25,13 +25,13 @@ const falhas = [];
 const conferir = async (rotulo, f) => { try { await f(); } catch (e) { falhas.push(`${rotulo}: ${e.message}`); } };
 const CORES = ['#000000', '#3c4043', '#1a2b4c', '#5b1a2b', '#1e3b2a'];
 
-// PDF de 2 páginas com texto: CPF e e-mail na 1, telefone na 2 (só dados fictícios)
+// PDF de 2 páginas com texto: CPF e CEP na 1, telefone na 2 (só dados fictícios; o e-mail não vira sugestão desde a 1.2.5)
 const fazerPdf = () => js(`(() => {
   const d = new jspdf.jsPDF({ unit: 'pt', format: 'a4' });
   d.setFontSize(14);
   d.text('Nome: Fulano de Teste', 60, 100);
   d.text('CPF: 831.975.872-60', 60, 140);
-  d.text('E-mail: fulano.teste@exemplo.test', 60, 180);
+  d.text('CEP: 00012-345', 60, 180);
   d.addPage('a4', 'p');
   d.text('Telefone: (00) 91234-5678', 60, 100);
   const u = new Uint8Array(d.output('arraybuffer')); let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s);
@@ -102,13 +102,15 @@ try {
     await ate(`!document.getElementById('acoesSugestao').hidden`, 'barra junto da sugestão');
     assert.match(await texto('acoesTexto'), /CPF/);
     await clicar('btAceitarEsta');
-    await ate(`document.getElementById('resumoAchados').textContent === '2 pendente(s): E-mail 1, Telefone 1'`, 'aceitar só o CPF');
-    assert.equal(await js(`document.getElementById('acoesSugestao').hidden`), true, 'a barra some depois de aceitar');
-    // a barra do e-mail: Descartar tira só ele
-    await js(`[...document.querySelectorAll('#listaSugestoes .sugestao')].find((l) => /E-mail/.test(l.textContent)).querySelector('button').click()`);
-    await ate(`!document.getElementById('acoesSugestao').hidden && /E-mail/.test(document.getElementById('acoesTexto').textContent)`, 'barra do e-mail');
+    await ate(`document.getElementById('resumoAchados').textContent === '2 pendente(s): Telefone 1, CEP 1'`, 'aceitar só o CPF');
+    // "uma por uma" (1.2.5): depois de aceitar, a próxima sugestão abre sozinha, com a barra junto dela
+    assert.equal(await js(`document.getElementById('acoesSugestao').hidden`), false, 'a próxima sugestão abre depois de aceitar');
+    assert.doesNotMatch(await texto('acoesTexto'), /CPF/, 'a barra é da próxima, não da aceita');
+    // a barra do CEP: Descartar tira só ele
+    await js(`[...document.querySelectorAll('#listaSugestoes .sugestao')].find((l) => /CEP/.test(l.textContent)).querySelector('button').click()`);
+    await ate(`!document.getElementById('acoesSugestao').hidden && /CEP/.test(document.getElementById('acoesTexto').textContent)`, 'barra do CEP');
     await clicar('btDescartarEsta');
-    await ate(`document.getElementById('resumoAchados').textContent === '1 pendente(s): Telefone 1'`, 'descartar só o e-mail');
+    await ate(`document.getElementById('resumoAchados').textContent === '1 pendente(s): Telefone 1'`, 'descartar só o CEP');
     assert.equal(await texto('btSugestoes'), '1 sugestão para conferir');
     // o clique parado com a Mão na sugestão da página 2 (o telefone) mostra a barra e não tarja
     await js(`document.querySelectorAll('.mini-pag')[1].click()`);
@@ -136,7 +138,7 @@ try {
       d.addImage(c.toDataURL('image/png'), 'PNG', 400, 40, 120, 60);
       d.setFontSize(14);
       d.text('CPF: 831.975.872-60', 60, 140);
-      d.text('E-mail: fulano.teste@exemplo.test', 60, 180);
+      d.text('CEP: 00012-345', 60, 180);
       d.addPage('a4', 'p');
       d.text('Telefone: (00) 91234-5678', 60, 100);
       const u = new Uint8Array(d.output('arraybuffer')); let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s);
@@ -146,13 +148,13 @@ try {
     await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'procura');
     const notas = await js(`[...document.querySelectorAll('.sugestao')].map((l) => l.classList.contains('revisar'))`);
     assert.deepEqual(notas, [true, true, false], 'as duas da página com imagem são "confira", a da página 2 não');
-    await clicar('btAceitarTodas');
+    await clicar('btAceitarMarcadas');
     await ate(`/Falta/.test(document.getElementById('aviso').textContent)`, 'aviso do que ficou');
     assert.match(await texto('aviso'), /^1 tarja aplicada\. Faltam 2 sugestões marcadas "confira": elas só são tarjadas depois que você olha cada uma/);
     await ate(`!document.getElementById('acoesSugestao').hidden && document.getElementById('tela').dataset.pagina === '1'`, 'a primeira "confira" aberta');
     await nav.captura('2b-confira-aberta.png');
     // a que abriu sozinha não conta como vista: o Aceitar todas de novo não a aceita
-    await clicar('btAceitarTodas');
+    await clicar('btAceitarMarcadas');
     await espera(300);
     assert.match(await texto('resumoAchados'), /^2 pendente/, 'o Aceitar todas de novo não aceitou a que abriu sozinha');
     // o Aceitar junto dela tarja e abre a próxima

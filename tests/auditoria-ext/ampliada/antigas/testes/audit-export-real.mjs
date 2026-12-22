@@ -22,17 +22,19 @@ for(const [name,filename,mode] of [['total-png','simple.pdf','full'],['total-jpe
    h.s.__terms=mode==='fixture'?{lista:['Fulano de Teste','Beltrana de Exemplo Teste','Ana'],palavraInteira:true,semAcento:true}:null;
    await h.run("procurarEm(doc,Object.keys(TIPOS),()=>{},__terms)");
    if(mode==='partial'){
-    suggestion=h.run('JSON.parse(JSON.stringify(doc.paginas[0].sugestoes[0]))');
-    h.run(`{const c=doc.paginas[0].sugestoes[0].caixas[0]; registrar([{pagina:0,antes:[],depois:[{tipo:'tarja',cor:'#000000',...c,w:c.w*0.905}]}]);}`);
+    // desde a 1.2.5 o e-mail não vira sugestão (decisão do professor de 16/12/2026): o de simple.pdf só põe a página no
+    // aviso, e a tarja parcial de 90,5% sobre uma sugestão fica no TL-01 das regressões
+    assert.equal(h.run('doc.paginas[0].sugestoes.length'),0,'partial-90: o e-mail não pode virar sugestão');
+    assert.equal(h.run('JSON.stringify(doc.paginasEmail)'),'[1]','partial-90: a página do e-mail no aviso');
    // a sugestão "confira" só entra depois de vista, como a pessoa faria (revisão individual)
-   }else h.run('doc.paginas.forEach((p)=>p.sugestoes.forEach((s)=>{s.conferida=true}));aceitarTodas()');
+   }else h.run('doc.paginas.forEach((p)=>p.sugestoes.forEach((s)=>{s.conferida=true}));aceitarMarcadas()');
  }
- h.el('revisei').checked=true;h.el('formato').value=mode==='jpeg'?'jpeg':'png';h.el('folha').checked=false;
+ h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');h.el('formato').value=mode==='jpeg'?'jpeg':'png';h.el('folha').checked=false;
  h.run('baixar=(bytes)=>{globalThis.__bytes=bytes};');
  const pendingBeforeSave=h.run('doc.paginas.reduce((n,p)=>n+p.sugestoes.length,0)');
  await h.run('salvar()');
  const saveInitiallyBlocked=!h.s.__bytes;
- if(saveInitiallyBlocked&&mode==='partial'&&pendingBeforeSave){h.run('doc.paginas.forEach((p)=>p.sugestoes.forEach((s)=>{s.conferida=true}));aceitarTodas()');h.el('revisei').checked=true;await h.run('salvar()');}
+ if(saveInitiallyBlocked&&mode==='partial'&&pendingBeforeSave){h.run('doc.paginas.forEach((p)=>p.sugestoes.forEach((s)=>{s.conferida=true}));aceitarMarcadas()');h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');await h.run('salvar()');}
  assert.ok(h.s.__bytes,name+': '+h.warnings.join('\n'));
  writeFileSync(join(OUT,name+'.pdf'),h.s.__bytes);
  const docOut=await pdfjs.getDocument({data:h.s.__bytes.slice()}).promise;

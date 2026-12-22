@@ -32,7 +32,7 @@ try{
  h=await import('./tests/harness.mjs');tests=(await import('./tests/scenarios.mjs')).tests;
  // Source/adapter incompatibility is not a product regression. Fail before counting cases.
  const probe=h.setup();
- const required=['carregarArquivo','abrirArquivos','salvar','ativar','mostrarAndamento','andamentoDe','gravarAndamento','noAndamento','banco','limparAndamentoVelho','soltarTexto','aceitarTodas','desfazer','refazerUltimo','escalaSegura','procurarArquivos'];
+ const required=['carregarArquivo','abrirArquivos','salvar','ativar','mostrarAndamento','andamentoDe','gravarAndamento','noAndamento','banco','limparAndamentoVelho','soltarTexto','aceitarMarcadas','desfazer','refazerUltimo','escalaSegura','procurarArquivos'];
  for(const symbol of required)if(probe.run(`typeof ${symbol}`)!=='function')throw Error('Harness adaptation required: missing '+symbol);
 }catch(e){blocker(e.stack)}
 const started=new Date().toISOString(),results=[];

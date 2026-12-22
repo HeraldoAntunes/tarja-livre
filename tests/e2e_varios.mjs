@@ -65,16 +65,21 @@ try {
   assert.equal(await js(`document.getElementById('btProcurarTodos').hidden`), false, 'botão de procurar em todos');
   await clicar('btProcurarTodos');
   await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent) && !document.getElementById('btProcurarTodos').disabled`, 'procurar em todos');
-  assert.match(await texto('resumoAchados'), /^19 pendente/, 'PDF de teste');
+  assert.match(await texto('resumoAchados'), /^15 pendente/, 'PDF de teste');
+  // o e-mail não vira sugestão desde a 1.2.5: o aviso diz o arquivo e as páginas, para a tarja à mão
+  const avisoTodos = await texto('aviso');
+  assert.match(avisoTodos, /^Há endereço de e-mail em tarja-teste\.pdf, nas páginas 1, 2, [\d, ]*4; em B\.pdf, na página 1: tarje à mão\./,
+    'aviso do e-mail: ' + avisoTodos);
   await irPara('A.pdf');
   assert.match(await texto('resumoAchados'), /^2 pendente\(s\): CPF 2$/, 'A: um CPF em cada página');
   await irPara('B.pdf');
-  assert.match(await texto('resumoAchados'), /^1 pendente\(s\): E-mail 1$/, 'B');
+  assert.equal(await texto('resumoAchados'), 'Nenhuma sugestão pendente.', 'B: o e-mail não vira sugestão');
+  assert.equal(await texto('avisoEmail'), 'Há endereço de e-mail na página 1: tarje à mão.', 'B: aviso do e-mail');
   await nav.captura('1-abas.png');
 
   // ---- cada arquivo guarda o seu estado ----
   await irPara('A.pdf');
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await verTodas(2);
   await clicar('revisei');
   assert.equal((await abas())[1][1], 'conferido', 'A conferido');
@@ -103,14 +108,15 @@ try {
   await clicar('revisei');
   await clicar('btSalvar');
   const saidaA = await nav.esperarDownload('A-tarjado.pdf', 60000);
-  await ate(`document.querySelectorAll('#abas .situacao')[1].textContent === 'salvo'`, 'A salvo');
+  await ate(`document.querySelectorAll('#abas .situacao')[1].textContent === 'enviado'`, 'A enviado para download');
   assert.ok(!saidaA.includes(Buffer.from('831.975')), 'A salvo sem o CPF');
 
   // ---- próximo arquivo e salvar B ----
   assert.equal(await js(`document.getElementById('btProximo').hidden`), false, 'botão de próximo arquivo');
   await clicar('btProximo');
   await ate(`document.getElementById('nomeArquivo').textContent === 'B.pdf'`, 'próximo é B');
-  await clicar('btAceitarTodas');
+  // a tarja à mão sobre o e-mail, como o aviso pede
+  await nav.arrastar(0.17, 0.135, 0.47, 0.163);
   await verTodas(1);
   await clicar('revisei');
   await clicar('btSalvar');
@@ -132,20 +138,22 @@ try {
   })()`);
   assert.equal(exameB[0], 2, 'B: a página e a folha');
   assert.match(exameB[1], /Carimbo: em todas as páginas/, 'folha de B registra o carimbo');
-  assert.match(exameB[1], /Texto nas tarjas: sim/, 'folha de B registra que há texto nas tarjas');
+  assert.match(exameB[1], /Texto nas tarjas: inteiro à vista em \d+ de \d+ tarja/, 'folha de B registra que há texto nas tarjas');
   assert.doesNotMatch(exameB[1], /omitido/, 'o texto das tarjas não vai para a folha (auditoria de 15/12/2026, achado 12)');
   assert.ok(exameB[2] > 0 && exameB[3] > 0, `texto claro sobre a tarja preta (claros ${exameB[2]}, escuros ${exameB[3]})`);
   assert.ok(exameB[1].includes(createHashHex(b)), 'folha de B tem o SHA-256 do B original');
-  assert.deepEqual((await abas()).map((x) => x[1]), ['a conferir', 'salvo', 'salvo']);
+  assert.deepEqual((await abas()).map((x) => x[1]), ['a conferir', 'enviado', 'enviado']);
   await nav.captura('2-salvos.png');
 
   // ---- fechar: aba sem tarja fecha direto; a tela passa para a vizinha ----
   await js(`document.querySelectorAll('#abas .aba-fechar')[0].click()`);
   await ate(`document.querySelectorAll('#abas .aba').length === 2`, 'fechar o PDF de teste');
+  nav.responder(true, true);
   await clicar('btFechar');
   await ate(`document.querySelectorAll('#abas .aba').length === 1`, 'fechar a aba da tela');
   await clicar('btFechar');
   await ate(`document.getElementById('abas').hidden && !document.getElementById('vazio').hidden`, 'tudo fechado: tela inicial');
+  assert.equal(nav.perguntas.filter((p) => /download/i.test(p)).length, 2, 'confirmar os dois downloads ao fechar');
 
   assert.deepEqual(await js('window.__csp'), [], 'nenhuma violação da política de segurança');
   assert.deepEqual(erros.filter((e) => !/PDF\.js recusou|não parece/.test(e)), [], 'console sem erro inesperado');

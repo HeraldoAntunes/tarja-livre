@@ -1,7 +1,9 @@
 # Tarja Livre — © 2026 Heraldo Antunes — Licença MIT (ver LICENSE). Janela própria (Tauri 2 com o WebView2), portátil.
+# SPDX-FileCopyrightText: 2026 Heraldo Antunes
+# SPDX-License-Identifier: MIT
 [package]
 name = "tarja-livre"
-version = "1.2.4"
+version = "1.2.5"
 description = "Tarja Livre: tarjar dados pessoais em PDF, sem internet"
 authors = ["Heraldo Antunes"]
 edition = "2021"

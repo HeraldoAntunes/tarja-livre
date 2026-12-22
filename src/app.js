@@ -6,7 +6,7 @@
 // sugestões) está em pontos do PDF, com origem no canto de cima da página; a tela só converte na hora de desenhar,
 // então ampliar ou mudar de monitor não desalinha nada.
 import { VERSAO } from './versao.js';
-import { TIPOS, NOMES, DESMARCADOS, procurar, ajustarATinta, textoAparece, bateComImagem, temDesenhoAos, camadaEstranha, coberta, prepararTermos, corrigirOcr, selecionar, MAX_TERMOS, MAX_LETRAS_TERMO } from './achados.js';
+import { TIPOS, NOMES, DESMARCADOS, procurar, emailsNaVirada, emailNaPonta, emailNaQuebra, ajustarATinta, textoAparece, bateComImagem, temDesenhoAos, camadaEstranha, coberta, prepararTermos, corrigirOcr, selecionar, MAX_TERMOS, MAX_LETRAS_TERMO } from './achados.js';
 
 const pdfjsLib = globalThis.pdfjsLib;
 const { jsPDF } = globalThis.jspdf;
@@ -39,12 +39,13 @@ const el = {
   btDesfazer: $('btDesfazer'), btRefazer: $('btRefazer'), btMenos: $('btMenos'), btMais: $('btMais'),
   zoomTexto: $('zoomTexto'), btAnterior: $('btAnterior'), btProxima: $('btProxima'), paginaTexto: $('paginaTexto'),
   infoPaginas: $('infoPaginas'), infoHash: $('infoHash'), btCopiarHash: $('btCopiarHash'),
-  tipos: $('tipos'), resumoOpcoes: $('resumoOpcoes'), btProcurar: $('btProcurar'), resumoAchados: $('resumoAchados'),
-  btAceitarPagina: $('btAceitarPagina'), btAceitarTodas: $('btAceitarTodas'), btDescartar: $('btDescartar'),
+  tipos: $('tipos'), resumoOpcoes: $('resumoOpcoes'), btProcurar: $('btProcurar'), resumoAchados: $('resumoAchados'), avisoEmail: $('avisoEmail'),
+  btDescartar: $('btDescartar'), textoRevisei: $('textoRevisei'),
   carAtivo: $('carAtivo'), carTexto: $('carTexto'), carTodas: $('carTodas'), carUma: $('carUma'),
   carHash: $('carHash'), carData: $('carData'), carDica: $('carDica'),
   formato: $('formato'), folha: $('folha'), infoVistas: $('infoVistas'), barraVistas: $('barraVistas'),
-  revisei: $('revisei'), dicaRevisei: $('dicaRevisei'), btSalvar: $('btSalvar'), progresso: $('progresso'),
+  revisei: $('revisei'), dicaRevisei: $('dicaRevisei'), btConferiPagina: $('btConferiPagina'),
+  infoConferidas: $('infoConferidas'), ajudaDeclarada: $('ajudaDeclarada'), btSalvar: $('btSalvar'), progresso: $('progresso'),
   barraProgresso: $('barraProgresso'), rotuloHashSaida: $('rotuloHashSaida'), infoHashSaida: $('infoHashSaida'),
   aviso: $('aviso'), sobre: $('sobre'), sobreVersao: $('sobreVersao'), mostrarAvisos: $('mostrarAvisos'),
   infoConferido: $('infoConferido'), opOcr: $('opOcr'), ocrLigado: $('ocrLigado'), rotuloTarja: $('rotuloTarja'), listaSugestoes: $('listaSugestoes'),
@@ -56,7 +57,39 @@ const el = {
   btDescartarAndamento: $('btDescartarAndamento'), guardarAndamento: $('guardarAndamento'), btApagarTudo: $('btApagarTudo'),
   termos: $('termos'), infoTermos: $('infoTermos'), btImportarTermos: $('btImportarTermos'), btLimparTermos: $('btLimparTermos'),
   entradaTermos: $('entradaTermos'), termoInteira: $('termoInteira'), termoAcento: $('termoAcento'), termoGuardar: $('termoGuardar'),
+  listaAntiga: $('listaAntiga'), btApagarListaAntiga: $('btApagarListaAntiga'),
 };
+
+// ---------- dentro do programa ou no navegador ----------
+// Dentro do .exe (app/src/main.rs) a página tem este endereço. Só ali a lista de nomes pode ser guardada: o programa
+// apaga a pasta do perfil depois do "Apagar tudo"; no navegador, os restos ficariam fora do alcance da página
+// (terceira auditoria, achado 04; decisão do professor, 21/12/2026).
+const NO_PROGRAMA = globalThis.location?.hostname === 'tauri.localhost';
+document.querySelectorAll(NO_PROGRAMA ? '.so-html' : '.so-programa').forEach((e) => e.remove());
+document.querySelectorAll('.so-html, .so-programa').forEach((e) => { e.hidden = false; });
+
+// Depois do "Apagar tudo" no programa, até fechar: nada mais é guardado, porque tudo sai ao fechar. As opções ficam
+// desligadas, e os avisos da tela passam a dizer a verdade por elas. Vale também nas outras janelas do Tarja abertas.
+let limpezaMarcada = false;
+const canalLimpeza = NO_PROGRAMA && typeof BroadcastChannel === 'function' ? new BroadcastChannel('tarja-livre') : null;
+const LIMPEZA = 'tarja-livre.limpeza';
+function pararDeGuardar() {
+  limpezaMarcada = true;
+  // recarregar a página (F5) não pode religar o guardar; a anotação é só desta janela e sai com o perfil
+  try { sessionStorage.setItem(LIMPEZA, '1'); } catch (e) { console.warn('limpeza não anotada', e); }
+  clearTimeout(tempoAndamento);
+  tempoAndamento = null;
+  for (const c of [el.termoGuardar, el.guardarAndamento]) { c.checked = false; c.disabled = true; }
+}
+// Pede ao programa para apagar a pasta do perfil ao fechar. Sem ponte: o programa vê o endereço da janela nova, recusa
+// a janela, deixa a marca no disco e responde em window.__tarjaMarcou. Sem resposta em 3 s, conta como não marcado.
+async function pedirLimpeza() {
+  if (!NO_PROGRAMA) return false;
+  window.__tarjaMarcou = undefined;
+  window.open('/apagar-tudo');
+  for (let t = 0; t < 60 && window.__tarjaMarcou === undefined; t++) await new Promise((r) => setTimeout(r, 50));
+  return window.__tarjaMarcou === true;
+}
 
 // ---------- preferências (só do programa, nunca do documento) ----------
 const PREF = 'tarja-livre.preferencias';
@@ -64,6 +97,7 @@ function lerPref() {
   try { return JSON.parse(localStorage.getItem(PREF)) || {}; } catch (e) { return {}; }
 }
 function gravarPref() {
+  if (limpezaMarcada) return;
   const p = { formato: el.formato.value, folha: el.folha.checked, avisos: el.mostrarAvisos.checked,
               andamento: el.guardarAndamento.checked, tipos: tiposMarcados(), tiposVistos: Object.keys(TIPOS) };
   try { localStorage.setItem(PREF, JSON.stringify(p)); } catch (e) { console.warn('preferências não gravadas', e); }
@@ -71,7 +105,7 @@ function gravarPref() {
 
 // ---------- andamento (recuperar as tarjas se o programa fechar de repente) ----------
 // Guarda só a geometria das marcas (tarjas e traços) e as páginas vistas, pela impressão digital (SHA-256) do PDF
-// original. Nada do PDF, do nome do arquivo nem do texto achado. Some ao salvar, ao fechar o arquivo, ao descartar,
+// original. Nada do PDF, do nome do arquivo nem do texto achado. Some ao confirmar a gravação, ao descartar,
 // ao desligar a opção e depois de 7 dias. Vai no IndexedDB com escrita confirmada no disco: o localStorage fica
 // segundos só na memória e uma queda nesse intervalo o perde (medido no Edge e no WebView2).
 const ANDAMENTO_DIAS = 7;
@@ -118,7 +152,9 @@ function naFila(f) {
 // só os campos de desenho, escolhidos um a um: nenhum texto passa daqui
 function marcaSoGeometria(m) {
   if (m.tipo === 'caneta') return { tipo: 'caneta', cor: m.cor, largura: m.largura, pontos: m.pontos.map(([x, y]) => [x, y]) };
-  return { tipo: 'tarja', cor: m.cor, x: m.x, y: m.y, w: m.w, h: m.h };
+  return { tipo: 'tarja', cor: m.cor, x: m.x, y: m.y, w: m.w, h: m.h, ...(m.busca && { busca: true }), ...(m.aberta && { aberta: true }),
+    ...(Number.isInteger(m.pesquisa) && m.pesquisa > 0 && { pesquisa: m.pesquisa }), ...(Number.isInteger(m.item) && m.item > 0 && { item: m.item }),
+    ...(m.semOrigem && { semOrigem: true }) };
 }
 // Grava 1 s depois da última mudança, mas nunca mais de 2 s depois da primeira mudança ainda não gravada: quem
 // edita sem parar também tem o andamento guardado (auditoria de 29/10/2026, rodada 2).
@@ -135,9 +171,28 @@ function gravarAndamento() {
   clearTimeout(tempoAndamento);
   tempoAndamento = null;
   if (!el.guardarAndamento.checked) return filaAndamento;
-  const fotos = docs.map((d) => [d.hash, d.andamentoPendente ? null
-    : (d.salvo && !d.baixado) || !d.paginas.some((p) => p.marcas.length) ? 'apagar'
-      : { quando: Date.now(), paginas: d.paginas.map((p) => ({ vista: p.vista, marcas: p.marcas.map(marcaSoGeometria) })) }]);
+  const fotos = docs.map((d) => {
+    const comMarcas = d.paginas.some((p) => p.marcas.length);
+    // Outra aba pode agendar uma gravação antes de este arquivo ter lido a oferta de recuperação.
+    if (d.aguardaLeitura && !comMarcas) return [d.hash, null];
+    // Oferta sem resposta: as marcas de antes continuam guardadas e as feitas agora entram junto, senão o trabalho
+    // novo se perde se o programa fechar antes da resposta (4ª auditoria externa, achado 03).
+    const antes = d.andamentoPendente ? d.andamentoGuardado : null;
+    // (sem marcas na tela, volta a ser só o de antes: uma tarja nova desfeita não reaparece na oferta)
+    if (d.andamentoPendente && !antes) return [d.hash, null];
+    if (!antes && (d.salvo || !comMarcas)) return [d.hash, 'apagar'];
+    // cada procura feita (só os tipos e a quantidade de termos, nunca os termos), e em cada tarja o número da procura
+    // de onde ela veio: a folha da cópia recuperada conta a origem certa (8ª auditoria, R8-04; 9ª, R9-04). As procuras
+    // das marcas de antes vêm primeiro, e as de agora se numeram depois delas
+    const pa = pesquisasDe(antes);
+    const pesquisas = [...pa, ...(d.pesquisas || [])].map((q) => ({ tipos: q.tipos, termos: q.termos, ...(q.total !== null && { total: q.total, descartadas: [...q.descartadas] }) }));
+    const comNumero = (m) => ({ ...marcaSoGeometria(m), ...(m.pesquisa && { pesquisa: m.pesquisa + pa.length }) });
+    // as páginas do aviso de e-mail (só os números): voltam com o andamento (10ª auditoria, R9-07)
+    const paginasEmail = [...new Set([...(antes?.paginasEmail || []), ...(d.paginasEmail || [])])].filter(Number.isInteger);
+    return [d.hash, { formato: FORMATO_ANDAMENTO, quando: Date.now(), ...(pesquisas.length && { pesquisas }), ...(paginasEmail.length && { paginasEmail }), paginas: d.paginas.map((p, i) => ({
+      vista: p.vista || !!antes?.paginas[i].vista,
+      marcas: [...(antes ? antes.paginas[i].marcas.map(marcaSoGeometria) : []), ...p.marcas.map(comNumero)] })) }];
+  });
   return naFila(() => noAndamento('readwrite', (s) => {
     for (const [hash, foto] of fotos) {
       // enquanto a pessoa não respondeu à oferta, as marcas de antes ficam como estão
@@ -154,6 +209,24 @@ function gravarAndamento() {
     if (ok) avisouFalhaAndamento = false;
     return ok;
   });
+}
+// as procuras guardadas num andamento: a lista nova (pesquisas) ou a única procura da rc.8 (procura)
+function pesquisasDe(a) {
+  const lista = Array.isArray(a?.pesquisas) ? a.pesquisas : a?.procura ? [a.procura] : [];
+  const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+  // total: quantas sugestões ela ofereceu, numeradas de 1 a total; null se o andamento não guardava isso
+  return lista.filter((q) => Array.isArray(q?.tipos)).map((q) => {
+    const total = Number.isInteger(q.total) && q.total >= 0 && q.total <= 1e6 ? q.total : null;
+    return { tipos: q.tipos.filter((t) => t in TIPOS), termos: n(q.termos), total,
+      descartadas: new Set((Array.isArray(q.descartadas) ? q.descartadas : []).filter((k) => Number.isInteger(k) && k >= 1 && k <= total)) };
+  });
+}
+// O andamento da 1.2.4 não dizia se a tarja veio da busca: ela volta "sem registro de origem", e a folha não a declara
+// marcada à mão (11ª auditoria, revisão das frases da folha)
+const FORMATO_ANDAMENTO = 2;
+function comOrigem(a) {
+  if (Number.isInteger(a.formato) && a.formato >= FORMATO_ANDAMENTO) return a;
+  return { ...a, paginas: a.paginas.map((p) => ({ ...p, marcas: p.marcas.map((m) => (m.tipo === 'tarja' && !m.busca ? { ...m, semOrigem: true } : m)) })) };
 }
 function esquecerAndamento(hash) {
   return naFila(() => noAndamento('readwrite', (s) => s.delete(hash)));
@@ -194,7 +267,7 @@ async function andamentoDe(d) {
   const a = await noAndamento('readonly', (s, guardar) => { s.get(d.hash).onsuccess = (e) => guardar(e.target.result); })
     .catch(() => null);
   if (!a) return null;
-  if (andamentoValido(a, d)) return a;
+  if (andamentoValido(a, d)) return comOrigem(a);
   console.warn('andamento guardado estragado ou de outra versão do arquivo: descartado');
   esquecerAndamento(d.hash);
   return null;
@@ -202,15 +275,18 @@ async function andamentoDe(d) {
 async function mostrarAndamento() {
   const d = doc;
   const oferecer = d && (d.andamentoPendente || (!d.andamentoVisto && !d.paginas.some((p) => p.marcas.length)));
-  const a = oferecer ? await andamentoDe(d) : null;
+  // Oferta já lida e ainda sem resposta: vale a de antes, guardada na memória. Ler de novo o banco traria a cópia que
+  // já soma as marcas desta edição, e a gravação seguinte as somaria outra vez (5ª auditoria externa, troca de aba).
+  const a = d?.andamentoPendente && d.andamentoGuardado ? d.andamentoGuardado : oferecer ? await andamentoDe(d) : null;
   if (d !== doc) return;
+  d.aguardaLeitura = false;
   el.andamento.hidden = !a;
   if (!a) return;
   d.andamentoPendente = true;
   d.andamentoGuardado = a;
   const n = a.paginas.reduce((s, p) => s + p.marcas.length, 0);
   const quando = new Date(a.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  el.andamentoTexto.textContent = `Este arquivo tem ${n} marca(s) de antes (${quando}), que não chegaram a ser salvas.`;
+  el.andamentoTexto.textContent = `Este arquivo tem ${n} marca(s) de antes (${quando}). Quer recuperar as marcas?`;
 }
 function recuperarAndamento() {
   const a = doc && doc.andamentoGuardado;
@@ -220,6 +296,15 @@ function recuperarAndamento() {
   el.andamento.hidden = true;
   if (!a) return;
   a.paginas.forEach((p, i) => { if (p.vista) doc.paginas[i].vista = true; });
+  // as procuras de antes entram depois das feitas agora, com a marca de recuperadas; as tarjas recuperadas apontam
+  // para elas (o número delas anda o tanto de procuras já feitas)
+  const desloca = doc.pesquisas.length;
+  doc.pesquisas.push(...pesquisasDe(a).map((q) => ({ ...q, recuperada: true })));
+  if (Array.isArray(a.paginasEmail)) {
+    const total = doc.paginas.length;
+    doc.paginasEmail = [...new Set([...(doc.paginasEmail || []), ...a.paginasEmail.filter((n) => Number.isInteger(n) && n >= 1 && n <= total)])].sort((x, y) => x - y);
+  }
+  const renumera = (m) => (m.pesquisa ? { ...m, pesquisa: m.pesquisa + desloca } : m);
   // a tarja branca de uma versão antiga volta preta (a branca saiu na 1.2.3)
   let trocadas = 0;
   const comCorAtual = (m) => {
@@ -228,7 +313,7 @@ function recuperarAndamento() {
     trocadas++;
     return { ...m, cor: c };
   };
-  registrar(a.paginas.map((p, i) => ({ pagina: i, antes: doc.paginas[i].marcas.slice(), depois: [...doc.paginas[i].marcas, ...p.marcas.map(marcaSoGeometria).map(comCorAtual)] }))
+  registrar(a.paginas.map((p, i) => ({ pagina: i, antes: doc.paginas[i].marcas.slice(), depois: [...doc.paginas[i].marcas, ...p.marcas.map(marcaSoGeometria).map(renumera).map(comCorAtual)] }))
     .filter((m) => m.depois.length > m.antes.length));
   montarMiniaturas();
   // os botões das miniaturas são refeitos: o selo das marcas recuperadas tem de voltar já (como no resto do programa)
@@ -242,13 +327,15 @@ function descartarAndamento() {
   doc.andamentoGuardado = null;
   el.andamento.hidden = true;
   esquecerAndamento(doc.hash);
+  // as marcas feitas enquanto a oferta esperava resposta voltam a ser guardadas sozinhas
+  if (doc.paginas.some((p) => p.marcas.length)) agendarAndamento();
   avisar('Marcas de antes descartadas.');
 }
 
 // ---------- estado ----------
 // Vários arquivos abertos, um na tela (doc). Cada um guarda:
-//   { nome, hash, pdf, paginas: [{ w, h, vista, marcas, sugestoes, semTexto }],
-//     procurou (tipos da última procura), aceitas, salvo, revisado, hashSaida,
+//   { nome, hash, pdf, paginas: [{ w, h, vista, marcas, sugestoes (as pendentes), ofertas (todas), semTexto }],
+//     procurou (tipos da última procura), pesquisas (cada procura feita), salvo, revisado, hashSaida,
 //     e, enquanto está fora da tela, atual, zoom, historico, refazer e carimboPagina }
 // O que só vale para o arquivo na tela fica nas variáveis abaixo e vai para o arquivo na troca de aba.
 const MAX_ARQUIVOS = 20;
@@ -377,11 +464,12 @@ async function carregarArquivo(arquivo, pedido = {}) {
         + `(${cm(MAX_LADO_PT)} cm de lado); o arquivo não foi aberto.`, true);
       return null;
     }
-    paginas.push({ w: v.width, h: v.height, vista: false, marcas: [], sugestoes: [], semTexto: false });
+    paginas.push({ w: v.width, h: v.height, vista: false, marcas: [], sugestoes: [], ofertas: [], semTexto: false });
   }
   return {
-    nome: arquivo.name || 'documento.pdf', hash, pdf, paginas, procurou: null, aceitas: 0, salvo: true,
-    revisado: false, hashSaida: '', atual: 0, zoom: 1, historico: [], refazer: [], carimboPagina: 0,
+    nome: arquivo.name || 'documento.pdf', hash, pdf, paginas, procurou: null, pesquisas: [], salvo: true,
+    revisado: false, hashSaida: '', baixado: false, aguardaLeitura: true,
+    atual: 0, zoom: 1, historico: [], refazer: [], carimboPagina: 0,
   };
 }
 
@@ -480,13 +568,18 @@ async function ativar(d) {
 function fechar(d = doc) {
   if (!d || ocupado()) return;
   const comTarjas = d.paginas.some((p) => p.marcas.length);
-  if (!d.salvo && comTarjas && !confirm(`Há tarjas não salvas em ${d.nome}. Fechar mesmo assim?`)) return;
+  if (!d.salvo && (comTarjas || d.baixado)) {
+    const aviso = d.baixado ? `O navegador não confirma se o download de ${d.nome} chegou à pasta. Confira o PDF.`
+      : `Há tarjas não salvas em ${d.nome}.`;
+    const risco = !el.guardarAndamento.checked || avisouFalhaAndamento ? ' As marcas podem ser perdidas.' : '';
+    if (!confirm(aviso + risco + ' Fechar mesmo assim?')) return;
+  }
+  // Capturar a última edição antes de tirar a aba da lista. Fechar também preserva uma oferta sem resposta.
+  if (tempoAndamento) gravarAndamento();
   const k = docs.indexOf(d);
   docs.splice(k, 1);
   d.pdf.destroy();
   d.avisarFechou?.();
-  // fechar o arquivo é escolher não guardar: as marcas de antes deixam de ser oferecidas
-  esquecerAndamento(d.hash);
   if (d !== doc) {
     montarAbas();
     atualizar();
@@ -518,6 +611,7 @@ function fechar(d = doc) {
 
 // ---------- abas ----------
 function situacao(d) {
+  if (d.baixado) return ['enviado', 'conferido'];
   if (d.salvo && d.hashSaida) return ['salvo', 'salvo'];
   const revisado = d === doc ? el.revisei.checked : d.revisado;
   if (revisado) return ['conferido', 'conferido'];
@@ -622,6 +716,8 @@ function atualizarMiniaturas() {
     const p = doc.paginas[i];
     b.classList.toggle('atual', i === atual);
     b.classList.toggle('sugestoes', p.sugestoes.length > 0);
+    b.classList.toggle('conferida', !!p.conferida);
+    b.title = p.conferida ? `Página ${i + 1}: conferida` : `Página ${i + 1}`;
     let selo = b.querySelector('.selo');
     if (p.marcas.length) {
       if (!selo) { selo = document.createElement('span'); selo.className = 'selo'; b.append(selo); }
@@ -629,6 +725,8 @@ function atualizarMiniaturas() {
       selo.title = p.marcas.length + ' tarja(s) ou traço(s)';
     } else if (selo) selo.remove();
     let visto = b.querySelector('.visto');
+    // a página que volta a "não vista" (com imagem, depois da procura) perde o visto (10ª auditoria, R10-06)
+    if (!p.vista && visto) visto.remove();
     if (p.vista && !visto) {
       visto = document.createElement('span');
       visto.className = 'visto';
@@ -658,6 +756,33 @@ async function mostrar(i) {
   const desenhada = await desenharBase();
   if (desenhada >= 0 && desenhada === atual) marcarVisto();
   atualizar();
+}
+
+// "Conferi esta página": a pessoa confirma que olhou a página inteira; só vale para a página que já apareceu inteira.
+// Depois, vai para a próxima página ainda não conferida (o caminho fica curto: um botão ou a tecla C por página).
+let conferindo = false;
+function conferirPagina() {
+  if (!doc || ocupado() || procurando || conferindo) return;
+  // só a página que está desenhada na tela, inteira: a próxima conferência espera ela aparecer
+  if (base.pagina !== atual) return;
+  if (gestoEmCurso()) { avisar(SOLTE, true); return; }
+  // o dia virou com a data antiga na tela: ela mostra a nova, e a conferência fica para depois de a pessoa ver
+  if (acertarData()) return;
+  const p = doc.paginas[atual];
+  if (!p.vista) {
+    avisar('Olhe a página inteira antes de conferir (com zoom, role até ver todas as bordas).', true);
+    return;
+  }
+  p.conferida = true;
+  const proxima = doc.paginas.findIndex((q, i) => i > atual && !q.conferida);
+  const qualquer = proxima >= 0 ? proxima : doc.paginas.findIndex((q) => !q.conferida);
+  if (qualquer >= 0) {
+    conferindo = true;
+    mostrar(qualquer).finally(() => { conferindo = false; atualizar(); });
+  } else {
+    avisar('Todas as páginas conferidas. Marque a revisão e salve.');
+    atualizar();
+  }
 }
 
 // Com zoom, a página não cabe no palco: ela só conta como vista quando a área inteira dela, margens incluídas, já
@@ -787,12 +912,57 @@ function desenharTela() {
 
 // Texto escolhido pelo usuário no meio da tarja, em cor que contrasta; só se couber (não sai da tarja nem fica
 // pequeno demais para ler). Desenhado por cima do preenchimento: nada do que está embaixo aparece.
-function escreverNaTarja(ctx, m, s) {
+// o tamanho da letra do texto nesta tarja, ou 0 quando ele não cabe (e não é escrito)
+function fonteNaTarja(m) {
+  if (!rotuloTarja) return 0;
   const medida = document.createElement('canvas').getContext('2d');
   medida.font = '600 10px Helvetica, Arial, sans-serif';
   const largura10 = medida.measureText(rotuloTarja).width;
   const fonte = Math.min(m.h * 0.55, ((m.w * 0.9) / largura10) * 10);
-  if (fonte < 5) return;
+  return fonte < 5 ? 0 : fonte;
+}
+// O texto desta tarja (a marca k da página i) ficou inteiro à vista: coube, está dentro da página, e nada desenhado
+// depois passa por cima do lugar dele: outra tarja, traço de caneta ou o carimbo (11ª auditoria externa, R11-02: a
+// folha contava o texto encoberto). A área é a da linha do texto, com folga: na dúvida, não conta.
+function textoAVista(i, k) {
+  const p = doc.paginas[i];
+  const m = p.marcas[k];
+  const fonte = m.tipo === 'tarja' ? fonteNaTarja(m) : 0;
+  if (!fonte) return false;
+  const medida = document.createElement('canvas').getContext('2d');
+  medida.font = '600 10px Helvetica, Arial, sans-serif';
+  const w = (medida.measureText(rotuloTarja).width * fonte) / 10, h = fonte * 1.3;
+  const r = { x: m.x + (m.w - w) / 2, y: m.y + (m.h - h) / 2, w, h };
+  if (r.x < 0 || r.y < 0 || r.x + w > p.w || r.y + h > p.h) return false;
+  const cobre = (c) => c.x < r.x + r.w && c.x + c.w > r.x && c.y < r.y + r.h && c.y + c.h > r.y;
+  for (const d of p.marcas.slice(k + 1)) {
+    if (d.tipo === 'tarja' ? cobre(d) : tracoPassa(d, r)) return false;
+  }
+  if (!carimboNaPagina(i)) return true;
+  const c = caixaCarimbo(medida, i);
+  const borda = Math.max(1, c.fonte * 0.14);
+  return !cobre({ x: c.x - borda, y: c.y - borda, w: c.w + 2 * borda, h: c.h + 2 * borda });
+}
+// o traço passa pelo retângulo? (o retângulo cresce meia espessura, e cada segmento é recortado por ele)
+function tracoPassa(m, r) {
+  const e = m.largura / 2;
+  const lim = [[r.x - e, r.x + r.w + e], [r.y - e, r.y + r.h + e]];
+  return m.pontos.some((a, k) => {
+    const b = m.pontos[Math.min(k + 1, m.pontos.length - 1)];
+    let t0 = 0, t1 = 1;
+    for (const x of [0, 1]) {
+      const d = b[x] - a[x];
+      if (!d) { if (a[x] < lim[x][0] || a[x] > lim[x][1]) return false; continue; }
+      const u = (lim[x][0] - a[x]) / d, v = (lim[x][1] - a[x]) / d;
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    return t0 <= t1;
+  });
+}
+function escreverNaTarja(ctx, m, s) {
+  const fonte = fonteNaTarja(m);
+  if (!fonte) return;
   ctx.save();
   ctx.beginPath();
   ctx.rect(m.x * s, m.y * s, m.w * s, m.h * s);
@@ -840,11 +1010,32 @@ function dataHoje() {
   return new Date().toLocaleDateString('pt-BR');
 }
 
+// A data do carimbo é uma só: a que está na tela é a conferida, e é a que sai no PDF. Nada mais lê o relógio para
+// desenhar (11ª auditoria externa, R11-03: com a caixa Salvar aberta na virada do dia, saía uma data não conferida).
+// Ela só muda aqui, nunca durante o salvamento; quando muda, a tela mostra a nova e a conferência das páginas com o
+// carimbo cai. Devolve se mudou alguma página.
+let dataCarimbo = dataHoje();
+function acertarData() {
+  if (dataCarimbo === dataHoje() || ocupado()) return false;
+  dataCarimbo = dataHoje();
+  if (!carimbo.ativo || !carimbo.comData || !docs.length) return false;
+  for (const d of docs) {
+    desfazerConferencia(d, carimbo.todas ? null : [d === doc ? carimbo.pagina : d.carimboPagina]);
+    if (d !== doc) d.revisado = false;
+  }
+  el.revisei.checked = false;
+  desenharTela();
+  if (doc) doc.paginas.forEach((_, i) => redesenharMiniatura(i));
+  atualizar();
+  avisar('A data do carimbo mudou para hoje: olhe de novo as páginas com o carimbo e confira.', true);
+  return true;
+}
+
 function linhasCarimbo() {
   const linhas = carimbo.texto.split('\n').map((l) => l.trimEnd()).filter((l, k, a) => l || k < a.length - 1);
   if (carimbo.comData) {
-    if (linhas.length && linhas[linhas.length - 1] === TEXTO_CARIMBO) linhas[linhas.length - 1] += ' em ' + dataHoje();
-    else linhas.push('Tarjado em ' + dataHoje());
+    if (linhas.length && linhas[linhas.length - 1] === TEXTO_CARIMBO) linhas[linhas.length - 1] += ' em ' + dataCarimbo;
+    else linhas.push('Tarjado em ' + dataCarimbo);
   }
   if (carimbo.comHash && doc) {
     linhas.push('SHA-256 do original:');
@@ -854,8 +1045,9 @@ function linhasCarimbo() {
   return linhas;
 }
 
-// Caixa do carimbo em pontos; o tamanho da letra acompanha a largura da página.
-function caixaCarimbo(ctx, i) {
+// Caixa do carimbo em pontos; o tamanho da letra acompanha a largura da página. lugar: o do carimbo, ou o do arrasto em
+// curso, que só a tela mostra; o do carimbo muda uma vez, ao soltar (11ª auditoria externa, R11-03).
+function caixaCarimbo(ctx, i, lugar = carimbo) {
   const p = doc.paginas[i];
   const fonte = Math.max(6, Math.min(p.w, p.h) * 0.016);
   const linhas = linhasCarimbo();
@@ -866,15 +1058,16 @@ function caixaCarimbo(ctx, i) {
   const pad = fonte * 0.6;
   const w = larg + 2 * pad;
   const h = linhas.length * fonte * 1.3 + 2 * pad - fonte * 0.3;
-  const x = Math.max(0, Math.min(p.w - w, carimbo.fx * p.w));
-  const y = Math.max(0, Math.min(p.h - h, carimbo.fy * p.h));
+  const x = Math.max(0, Math.min(p.w - w, lugar.fx * p.w));
+  const y = Math.max(0, Math.min(p.h - h, lugar.fy * p.h));
   return { x, y, w, h, fonte, pad, linhas };
 }
 
 function desenharCarimbo(ctx, i, s, comContorno) {
   // a medida do texto é feita em pontos (escala 1) e depois ampliada, igual na tela e no PDF
   const medida = document.createElement('canvas').getContext('2d');
-  const k = caixaCarimbo(medida, i);
+  const naMao = comContorno && arrasto?.tipo === 'carimbo';
+  const k = caixaCarimbo(medida, i, naMao ? arrasto.lugar : carimbo);
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.fillRect(k.x * s, k.y * s, k.w * s, k.h * s);
@@ -885,7 +1078,7 @@ function desenharCarimbo(ctx, i, s, comContorno) {
   ctx.font = `600 ${k.fonte * s}px Helvetica, Arial, sans-serif`;
   ctx.textBaseline = 'top';
   k.linhas.forEach((l, n) => ctx.fillText(l, (k.x + k.pad) * s, (k.y + k.pad + n * k.fonte * 1.3) * s));
-  if (comContorno && arrasto && arrasto.tipo === 'carimbo') {
+  if (naMao) {
     ctx.setLineDash([5, 4]);
     ctx.strokeStyle = '#1e6fd9';
     ctx.lineWidth = 2;
@@ -910,11 +1103,22 @@ function mudouCarimbo() {
 // os outros também voltam para "a conferir" e, se já salvos, pedem para salvar de novo.
 function carimboMudou() {
   for (const d of docs) {
+    // o carimbo e o texto nas tarjas mudam todas as páginas de todos os arquivos: a conferência de cada uma vale de
+    // novo só depois de conferida outra vez (10ª auditoria externa, R10-01)
+    desfazerConferencia(d);
     if (d === doc) continue;
     d.revisado = false;
     d.salvo = false;
+    d.baixado = false;
   }
   mudou();
+}
+
+// O ponto único que desfaz a conferência: toda mudança que altera o PDF final passa por aqui (as marcas de uma página,
+// pelo aplicar; o carimbo e o texto nas tarjas, pelo carimboMudou). paginas: os índices, ou todas.
+function desfazerConferencia(d, paginas = null) {
+  if (!d) return;
+  for (const [i, p] of d.paginas.entries()) if (!paginas || paginas.includes(i)) p.conferida = false;
 }
 
 // ---------- ponteiro: tarja, caneta, borracha, carimbo, aceitar sugestão ----------
@@ -980,7 +1184,7 @@ el.tela.addEventListener('pointerdown', (ev) => {
   }
   if (noCarimbo(pt)) {
     const k = caixaCarimbo(document.createElement('canvas').getContext('2d'), atual);
-    arrasto = { tipo: 'carimbo', dx: pt[0] - k.x, dy: pt[1] - k.y, antes: { fx: carimbo.fx, fy: carimbo.fy, pagina: carimbo.pagina },
+    arrasto = { tipo: 'carimbo', dx: pt[0] - k.x, dy: pt[1] - k.y, antes: k, lugar: { fx: carimbo.fx, fy: carimbo.fy },
                 doc, pagina: atual };
     el.tela.classList.add('mover');
     desenharTela();
@@ -1005,13 +1209,11 @@ el.tela.addEventListener('pointerdown', (ev) => {
   arrasto.pagina = atual;
 });
 
-// Gesto interrompido (o sistema cancelou, ou a página ou o arquivo mudaram no meio): nada é aplicado e o carimbo
-// volta para onde estava.
+// Gesto interrompido (o sistema cancelou, ou a página ou o arquivo mudaram no meio): nada é aplicado, e o carimbo
+// continua onde estava.
 function cancelarArrasto() {
-  const a = arrasto;
   arrasto = null;
   el.tela.classList.remove('mover', 'agarrando');
-  if (a?.tipo === 'carimbo') Object.assign(carimbo, a.antes);
   if (doc) desenharTela();
 }
 
@@ -1035,9 +1237,7 @@ el.tela.addEventListener('pointermove', (ev) => {
   }
   if (arrasto.tipo === 'carimbo') {
     const p = doc.paginas[atual];
-    carimbo.fx = (pt[0] - arrasto.dx) / p.w;
-    carimbo.fy = (pt[1] - arrasto.dy) / p.h;
-    carimbo.pagina = atual;
+    arrasto.lugar = { fx: (pt[0] - arrasto.dx) / p.w, fy: (pt[1] - arrasto.dy) / p.h };
   } else if (arrasto.tipo === 'caneta') {
     const ult = arrasto.marca.pontos[arrasto.marca.pontos.length - 1];
     if (Math.hypot(pt[0] - ult[0], pt[1] - ult[1]) >= 0.8) arrasto.marca.pontos.push(pt);
@@ -1089,9 +1289,12 @@ function soltar(ev) {
   }
   if (a.tipo === 'carimbo') {
     // fixa a posição dentro da página, do jeito que foi desenhada
-    const k = caixaCarimbo(document.createElement('canvas').getContext('2d'), atual);
+    const k = caixaCarimbo(document.createElement('canvas').getContext('2d'), atual, a.lugar);
+    // clique sem mover não muda o PDF: a conferência fica
+    if (Math.abs(k.x - a.antes.x) < 0.01 && Math.abs(k.y - a.antes.y) < 0.01) { desenharTela(); return; }
     carimbo.fx = k.x / p.w;
     carimbo.fy = k.y / p.h;
+    carimbo.pagina = atual;
     carimboMudou();
     desenharTela();
     doc.paginas.forEach((_, i) => carimboNaPagina(i) && redesenharMiniatura(i));
@@ -1113,6 +1316,11 @@ function soltar(ev) {
 }
 el.tela.addEventListener('pointerup', soltar);
 el.tela.addEventListener('pointercancel', cancelarArrasto);
+// o soltar que não chegou à página (a janela perdeu o mouse no meio): o gesto acaba, para não travar o Salvar
+el.tela.addEventListener('lostpointercapture', () => { if (arrasto) cancelarArrasto(); });
+// tarja, traço, texto ou carimbo na mão: a tela mostra algo que ainda não está no documento
+const gestoEmCurso = () => !!arrasto && arrasto.tipo !== 'mao';
+const SOLTE = 'Solte o mouse antes: a tarja, o traço ou o carimbo ainda está sendo movido.';
 
 // Tarja do tamanho da página, na cor escolhida (anexo que não pode sair, página só com dado pessoal).
 function cobrirPagina() {
@@ -1126,14 +1334,29 @@ function cobrirPagina() {
 function aplicar(mudancas, lado) {
   const tocadas = new Set();
   for (const m of mudancas) {
-    doc.paginas[m.pagina].marcas = m[lado].slice();
-    if (m.sugestoes && lado === 'antes') doc.paginas[m.pagina].sugestoes = m.sugestoes.slice();
-    if (m.aceitas) doc.aceitas += lado === 'antes' ? -m.aceitas : m.aceitas;
+    const p = doc.paginas[m.pagina];
+    const tinham = tarjadas(p.marcas);
+    p.marcas = m[lado].slice();
+    if (m.sugestoes && lado === 'antes') {
+      // desfazer o aceite devolve à lista as sugestões que estavam pendentes naquela hora
+      for (const sg of m.sugestoes) {
+        // a de uma procura anterior só volta se era dela a tarja, e se a procura nova não oferece o mesmo trecho
+        if (sg.superada && (!m.aceitas.has(chaveDa(sg)) || p.ofertas.some((o) => !o.superada && mesmoTrecho(o, sg)))) continue;
+        sg.superada = false;
+        descarte(chaveDa(sg), false);
+      }
+    } else if (lado === 'depois') {
+      // a borracha tirou a tarja da sugestão: ela não volta para a lista, e conta como descartada
+      const agora = tarjadas(p.marcas);
+      for (const c of tinham) if (!agora.has(c)) descarte(c, true);
+    }
     tocadas.add(m.pagina);
   }
   for (const i of tocadas) {
-    limparSugestoesCobertas(i);
+    refazerSugestoes(i);
     redesenharMiniatura(i);
+    // a página mudou: a conferência dela vale de novo só depois de conferida outra vez
+    desfazerConferencia(doc, [i]);
   }
   mudou();
   desenharTela();
@@ -1165,7 +1388,10 @@ function refazerUltimo() {
 
 // qualquer mudança depois da conferência pede conferência de novo
 function mudou() {
-  if (doc) doc.salvo = false;
+  if (doc) {
+    doc.salvo = false;
+    doc.baixado = false;
+  }
   agendarAndamento();
   if (el.revisei.checked) {
     el.revisei.checked = false;
@@ -1175,7 +1401,8 @@ function mudou() {
 }
 
 // ---------- lista de termos do usuário (nomes, endereços) ----------
-// A lista é dado pessoal: fica só na memória e some ao fechar, a não ser que o usuário marque "Guardar".
+// A lista é dado pessoal: fica só na memória e some ao fechar, a não ser que o usuário marque "Guardar" (só no
+// programa; a versão HTML não guarda).
 const GUARDA_TERMOS = 'tarja-livre.termos';
 const MAX_ARQUIVO_TERMOS = 1024 * 1024;
 
@@ -1211,6 +1438,12 @@ function guardarTermos() {
 // aberto continua na tela; só deixa de ficar guardado.
 async function apagarTudoGuardado() {
   if (!confirm('Apagar deste computador tudo o que o Tarja Livre guardou (escolhas, lista de nomes e andamento)?')) return;
+  // primeiro a marca no disco: se o programa cair no meio, a abertura seguinte apaga
+  const marcada = await pedirLimpeza();
+  if (marcada) {
+    pararDeGuardar();
+    canalLimpeza?.postMessage('limpeza');
+  }
   el.termoGuardar.checked = false;
   for (const d of docs) { d.andamentoPendente = false; d.andamentoGuardado = null; }
   el.andamento.hidden = true;
@@ -1226,17 +1459,44 @@ async function apagarTudoGuardado() {
     }
   }
   if (!(await apagarTodoAndamento())) falharam.push('o andamento');
-  if (falharam.length) {
+  mostrarListaAntiga();
+  if (falharam.length && marcada) {
+    avisar(`Não foi possível apagar agora ${falharam.join(' e ')}. Feche o Tarja Livre: ao fechar, ele apaga tudo o que ` +
+      'guardou, com os arquivos internos. Até lá, nada mais é guardado.', true);
+  } else if (falharam.length) {
     const lista = falharam.length > 1 ? falharam.slice(0, -1).join(', ') + ' e ' + falharam.at(-1) : falharam[0];
     avisar(`Não foi possível apagar ${lista} deste computador. Feche o Tarja Livre, abra de novo e clique outra vez em ` +
       '"Apagar tudo"; se continuar, apague os dados de navegação deste arquivo no navegador.', true);
+  } else if (marcada) {
+    avisar('Apagado: escolhas, lista guardada e andamento. Ao fechar o Tarja Livre, ele apaga também os arquivos internos. ' +
+      'Até lá, nada mais é guardado: salve o PDF antes de fechar.');
   } else {
-    avisar('Apagado deste computador: escolhas, lista guardada e andamento.');
+    avisar('Apagado do Tarja Livre: escolhas, lista guardada e andamento. O navegador pode manter restos nos arquivos internos ' +
+      'dele até se limpar sozinho.');
   }
 }
 
 function esquecerTermos() {
   try { localStorage.removeItem(GUARDA_TERMOS); } catch (e) { console.warn('lista guardada não apagada', e); }
+}
+
+// A versão HTML não guarda mais a lista: quem a guardou numa versão anterior recebe a explicação e o botão de apagar. A
+// lista ainda vem para a tela, para usar ou copiar.
+function mostrarListaAntiga() {
+  if (NO_PROGRAMA) return;
+  let tem = false;
+  try { tem = localStorage.getItem(GUARDA_TERMOS) !== null; } catch (e) { console.warn('lista guardada ilegível', e); }
+  el.listaAntiga.hidden = !tem;
+}
+function apagarListaAntiga() {
+  esquecerTermos();
+  mostrarListaAntiga();
+  if (el.listaAntiga.hidden) {
+    avisar('Lista guardada apagada do Tarja Livre. O navegador pode manter restos nos arquivos internos dele até se limpar ' +
+      'sozinho.');
+  } else {
+    avisar('Não foi possível apagar a lista guardada. Apague os dados de navegação deste arquivo no navegador.', true);
+  }
 }
 
 function lerTermosGuardados() {
@@ -1246,7 +1506,7 @@ function lerTermosGuardados() {
     el.termos.value = g.texto.slice(0, MAX_ARQUIVO_TERMOS);
     el.termoInteira.checked = g.inteira !== false;
     el.termoAcento.checked = g.acento !== false;
-    el.termoGuardar.checked = true;
+    el.termoGuardar.checked = NO_PROGRAMA;
   } catch (e) {
     console.warn('lista guardada ilegível', e);
   }
@@ -1289,10 +1549,37 @@ function tarjasDa(d, i) {
   return d.paginas[i].marcas.filter((m) => m.tipo === 'tarja');
 }
 
-function limparSugestoesCobertas(i) {
+// O destino de cada sugestão sai do estado final, sem conta que soma e subtrai (11ª auditoria externa, R11-01: a conta
+// de descartadas não acompanhava o Desfazer). Cada sugestão tem uma chave, "procura:item", e está em um só lugar:
+//   aceita      há tarja com a chave dela no documento;
+//   descartada  sem tarja, e a chave está em descartadas da procura (recusada, ou com a tarja apagada pela borracha);
+//   sem decisão o resto: pendente, coberta por tarja à mão, ou de uma procura anterior repetida.
+const chaveDa = (x) => x.pesquisa + ':' + x.item;
+const tarjadas = (marcas) => new Set(marcas.filter((m) => m.busca && m.pesquisa && m.item).map(chaveDa));
+function descarte(chave, sim) {
+  const [num, item] = chave.split(':').map(Number);
+  const q = doc.pesquisas?.[num - 1];
+  if (q) q.descartadas[sim ? 'add' : 'delete'](item);
+}
+const mesmoTrecho = (a, b) => a.tipo === b.tipo && a.caixas.length === b.caixas.length &&
+  a.caixas.every((k, i) => k.x === b.caixas[i].x && k.y === b.caixas[i].y && k.w === b.caixas[i].w && k.h === b.caixas[i].h);
+// as pendentes da página, refeitas a partir de todas as oferecidas
+function refazerSugestoes(i) {
   const p = doc.paginas[i];
   const tarjas = tarjasDa(doc, i);
-  p.sugestoes = p.sugestoes.filter((sg) => !sg.caixas.every((k) => coberta(k, tarjas)));
+  const aceitas = tarjadas(p.marcas);
+  p.ofertas = p.ofertas || p.sugestoes;
+  p.sugestoes = p.ofertas.filter((sg) => !sg.superada && !aceitas.has(chaveDa(sg)) &&
+    !doc.pesquisas?.[sg.pesquisa - 1]?.descartadas.has(sg.item) && !sg.caixas.every((k) => coberta(k, tarjas)));
+}
+// a conta de uma procura para a folha: os três destinos somam sempre o total; null se não há registro
+function contasDaProcura(num) {
+  const q = doc.pesquisas[num - 1];
+  if (q.total === null) return null;
+  const comTarja = new Set(doc.paginas.flatMap((p) => [...tarjadas(p.marcas)]));
+  const c = { total: q.total, aceitas: 0, descartadas: 0, semDecisao: 0 };
+  for (let k = 1; k <= q.total; k++) c[comTarja.has(num + ':' + k) ? 'aceitas' : q.descartadas.has(k) ? 'descartadas' : 'semDecisao']++;
+  return c;
 }
 
 // Largura relativa de um texto, para achar onde começa o dado dentro de um pedaço de texto. Mede na família que o
@@ -1330,13 +1617,30 @@ async function sugestoesDeAnotacoes(pg, v, tipos, termos) {
     if (flags & ANOT_ESCONDIDA || !(flags & ANOT_IMPRIMIR) || !Array.isArray(a.rect)) continue;
     const valor = Array.isArray(a.fieldValue) ? a.fieldValue.join(' ') : a.fieldValue;
     const textos = [valor, a.subtype === 'FreeText' ? a.contentsObj?.str : null].filter((s) => typeof s === 'string' && s);
+    // cada tipo achado no campo é registrado: o e-mail vai para o aviso e o CPF, o telefone e os outros viram uma
+    // sugestão que cobre o campo inteiro, a única área segura quando ele tem mais de um dado (8ª auditoria externa,
+    // R8-02: com o e-mail primeiro, o CPF do mesmo campo sumia)
+    const outros = [], emails = [];
     for (const str of textos) {
-      const achados = procurar([{ str, x: 0, y: 10, w: str.length * 6, h: 10, eol: true }], tipos, null, termos);
-      if (!achados.length) continue;
-      const [x1, y1, x2, y2] = v.convertToViewportRectangle(a.rect);
-      const caixa = { x: Math.min(x1, x2) - 1, y: Math.min(y1, y2) - 1, w: Math.abs(x2 - x1) + 2, h: Math.abs(y2 - y1) + 2 };
-      lista.push({ tipo: achados[0].tipo, ini: 0, fim: 0, trecho: str, caixas: [caixa] });
-      break;
+      const pedaco = [{ str, x: 0, y: 10, w: str.length * 6, h: 10, eol: true }];
+      outros.push(...procurar(pedaco, tipos.filter((t) => t !== 'email'), null, termos).map((o) => ({ ...o, str })));
+      if (tipos.includes('email')) emails.push(...procurar(pedaco, ['email'], null).map((o) => ({ ...o, str })));
+    }
+    if (!outros.length && !emails.length) continue;
+    const [x1, y1, x2, y2] = v.convertToViewportRectangle(a.rect);
+    const caixa = { x: Math.min(x1, x2) - 1, y: Math.min(y1, y2) - 1, w: Math.abs(x2 - x1) + 2, h: Math.abs(y2 - y1) + 2 };
+    if (emails.length) lista.push({ tipo: 'email', ini: 0, fim: 0, trecho: emails[0].str, caixas: [caixa] });
+    if (outros.length) {
+      // o campo todo recebe uma só tarja; com mais de um dado (ou um e-mail junto), a nota explica que cobre o campo
+      // a tarja do campo inteiro passa do trecho achado sempre que sobra texto fora dele (outro dado, outro número,
+      // um e-mail, com a caixa E-mail marcada ou não): então sai com "confira" (9ª auditoria externa, R9-05)
+      const sobra = textos.some((str) => {
+        let resto = str;
+        for (const o of outros.filter((x) => x.str === str).sort((a, b) => b.ini - a.ini)) resto = resto.slice(0, o.ini) + resto.slice(o.fim);
+        return /[\p{L}\p{N}]/u.test(resto);
+      });
+      const revisar = emails.length || sobra ? 'campo' : (outros.find((o) => o.revisar) || {}).revisar;
+      lista.push({ tipo: outros[0].tipo, ...(revisar && { revisar }), ini: 0, fim: 0, trecho: outros[0].str, caixas: [caixa] });
     }
   }
   return lista;
@@ -1594,7 +1898,8 @@ const TEXTO_NOTA = {
   curta: 'confira: a tarja pode ter ficado curta; veja se alguma letra do dado ficou à mostra ao lado dela',
   cresceu: 'confira: a tarja cresceu até as letras da imagem e pode cobrir letras vizinhas',
   ajustada: 'confira: a tarja foi para as letras da imagem embaixo da camada de texto; veja se são mesmo o dado; ' + OUTRO_PONTO,
-  borda: 'confira: o endereço tem letra fora do comum (acento, apóstrofo) ou encosta em outras letras; veja se ele inteiro ficou coberto',
+  campo: 'confira: a tarja cobre o campo inteiro, que tem mais do que o dado achado (outro dado ou outro texto); veja se nada que deve ficar à mostra foi coberto',
+  endereco: 'confira: este número está encostado num endereço de e-mail; ele pode ser parte do endereço, que deve ser tarjado inteiro à mão',
 };
 
 // Procura num arquivo (na tela ou não). Para no meio, sem estragar nada, se o arquivo for fechado.
@@ -1620,7 +1925,12 @@ async function procurarEm(d, tipos, progresso, termos = null) {
     }
     const anotacoes = await enquantoAberto(d, sugestoesDeAnotacoes(pg, v, tipos, termos));
     if (!anotacoes) incompletas.push(i + 1);
-    const doTexto = procurar(pedacos, tipos, medirTexto, termos);
+    // o e-mail é procurado à parte, só para o aviso: a procura dele nunca tira nem esconde outro tipo de dado (8ª
+    // auditoria externa, R8-01: o trecho ampliado do e-mail engolia o CPF da linha de baixo)
+    const semEmail = tipos.filter((t) => t !== 'email');
+    const comEmail = tipos.includes('email');
+    const doTexto = procurar(pedacos, semEmail, medirTexto, termos);
+    const emailsDoTexto = comEmail ? procurar(pedacos, ['email'], medirTexto) : [];
     // camada de texto invisível sobre a imagem: a caixa vai até as letras da imagem (prova da tarja da 1.2.2), e a
     // sugestão sai sempre marcada para conferir, porque a camada pode não coincidir com a imagem (revisão do Codex
     // na 1.2.3-rc.1: dado legível no PDF salvo, com a sugestão sem aviso). O texto que não aparece na página
@@ -1648,7 +1958,9 @@ async function procurarEm(d, tipos, progresso, termos = null) {
     if (estranha) comCamada.push(i + 1);
     const confira = desenho || estranha;
     if (desenho && usarOcr && !ocr) progresso(i, true);
-    const lidos = desenho && usarOcr && !ocr ? procurar(await enquantoAberto(d, lerDesenhoComOcr(sem)), tipos, medirTexto, termos) : [];
+    const lidosOcr = desenho && usarOcr && !ocr ? await enquantoAberto(d, lerDesenhoComOcr(sem)) : [];
+    const lidos = lidosOcr.length ? procurar(lidosOcr, semEmail, medirTexto, termos) : [];
+    const emailsLidos = lidosOcr.length && comEmail ? procurar(lidosOcr, ['email'], medirTexto) : [];
     // toda sugestão da página digitalizada lida pelo OCR sai com "confira" (revisão da gestão na rc.7, A3)
     if (ocr) for (const a of doTexto) { a.revisar = 'ocr'; a.desenho = true; }
     if (!ocr && doTexto.length) {
@@ -1678,10 +1990,41 @@ async function procurarEm(d, tipos, progresso, termos = null) {
       a.desenho = true;
       doTexto.push(a);
     }
-    const achados = [...doTexto, ...(anotacoes || [])];
+    // o e-mail não vira sugestão: a página só entra no aviso, e a pessoa tarja o endereço à mão (7ª auditoria externa,
+    // decisão do professor de 16/12/2026). Seis rodadas mostraram que a tarja automática do e-mail não acha com
+    // segurança onde o endereço começa e termina (sublinhado, destaque, letras espaçadas, virada de página)
+    const achados = [...doTexto, ...(anotacoes || []).filter((a) => a.tipo !== 'email')];
+    const emails = [...emailsDoTexto, ...emailsLidos, ...(anotacoes || []).filter((a) => a.tipo === 'email')];
     if (!docs.includes(d)) return null;
-    novas.push({ semTexto: pedacos.length === 0, ocr, achados, desenho: confira });
+    // e-mail no começo ou no fim do texto da página: a página vizinha também entra no aviso
+    const pontas = emailsDoTexto.map((a) => emailNaPonta(a, pedacos, d.paginas[i].h));
+    // para a virada, o texto da página inclui o que o OCR leu no desenho (o endereço pode estar só na imagem)
+    novas.push({ semTexto: pedacos.length === 0, ocr, achados, desenho: confira, pedacos: [...pedacos, ...lidosOcr],
+      email: emails.length > 0, emailsDoTexto: [...emailsDoTexto, ...emailsLidos],
+      antes: pontas.some((q) => q.antes), depois: pontas.some((q) => q.depois) });
   }
+  // e-mail partido na virada da página (5ª auditoria externa): o "@" fica numa página só, e o pedaço do endereço na
+  // outra também entra no aviso
+  if (tipos.includes('email')) {
+    for (let i = 1; i < novas.length; i++) {
+      const v = emailsNaVirada(novas[i - 1].pedacos, novas[i].pedacos, medirTexto, d.paginas[i - 1].h, d.paginas[i].h);
+      if (v.a.length) novas[i - 1].email = true;
+      if (v.b.length) novas[i].email = true;
+      // endereço partido com outro texto entre as duas partes (8ª auditoria externa, R8-03)
+      const q = emailNaQuebra(novas[i - 1].emailsDoTexto, novas[i - 1].pedacos, d.paginas[i - 1].h,
+        novas[i].emailsDoTexto, novas[i].pedacos, d.paginas[i].h);
+      if (q.a) novas[i - 1].email = true;
+      if (q.b) novas[i].email = true;
+    }
+    novas.forEach((pg, i) => {
+      if (pg.antes && i > 0) novas[i - 1].vizinha = true;
+      if (pg.depois && i + 1 < novas.length) novas[i + 1].vizinha = true;
+    });
+  }
+  d.paginasEmail = novas.flatMap((pg, i) => (pg.email || pg.vizinha ? [i + 1] : []));
+  // o número desta procura: cada sugestão o leva, e a tarja aceita também (9ª auditoria, R9-04)
+  d.pesquisas.push({ tipos: tipos.slice(), termos: termos?.lista?.length || 0, total: 0, descartadas: new Set() });
+  const numero = d.pesquisas.length;
   // só no fim aplica tudo de uma vez, descontando o que já foi tarjado nesse meio tempo
   novas.forEach(({ semTexto: vazia, ocr, achados, desenho }, i) => {
     const p = d.paginas[i];
@@ -1691,15 +2034,21 @@ async function procurarEm(d, tipos, progresso, termos = null) {
     // pessoa passar de novo por ela, inteira, depois do aviso (revisão da gestão na rc.6, A2)
     p.desenho = desenho;
     if (desenho) { p.vista = false; p.vistos = null; }
+    // sugestão nova ou página com aviso pede a conferência da página de novo
+    if (desenho || achados.length) p.conferida = false;
     if (vazia) semTexto++;
     const tarjas = tarjasDa(d, i);
     p.sugestoes = achados.filter((a) => !a.caixas.every((k) => coberta(k, tarjas)));
     // número próprio de cada sugestão: a lista se refaz quando a procura se repete, mesmo com os mesmos achados
-    for (const a of p.sugestoes) a.serie = ++serieSugestao;
+    // e o item dentro da procura, que a tarja aceita leva também (a chave da sugestão, ver refazerSugestoes)
+    for (const a of p.sugestoes) { a.serie = ++serieSugestao; a.pesquisa = numero; a.item = ++d.pesquisas[numero - 1].total; }
+    for (const o of p.ofertas) o.superada = true;
+    p.ofertas.push(...p.sugestoes);
   });
   d.procurou = tipos;
   d.termosProcurados = termos?.lista?.length || 0;  // só a quantidade: os termos são dado pessoal
-  return { total: d.paginas.reduce((n, p) => n + p.sugestoes.length, 0), semTexto, incompletas, comDesenho, comCamada };
+  return { total: d.paginas.reduce((n, p) => n + p.sugestoes.length, 0), semTexto, incompletas, comDesenho, comCamada,
+    comEmail: d.paginasEmail };
 }
 
 async function procurarArquivos(lista) {
@@ -1719,6 +2068,7 @@ async function procurarArquivos(lista) {
   const incompletos = [];
   const desenhos = [];
   const camadas = [];
+  const emails = [];
   for (const [n, d] of lista.entries()) {
     if (!docs.includes(d)) continue;
     try {
@@ -1735,6 +2085,7 @@ async function procurarArquivos(lista) {
         if (r.incompletas.length) incompletos.push(`${d.nome} (página ${r.incompletas.join(', ')})`);
         if (r.comDesenho.length) desenhos.push((lista.length > 1 ? `${d.nome}, ` : '') + `página ${r.comDesenho.join(', ')}`);
         if (r.comCamada.length) camadas.push((lista.length > 1 ? `${d.nome}, ` : '') + `página ${r.comCamada.join(', ')}`);
+        if (r.comEmail.length) emails.push((lista.length > 1 ? `em ${d.nome}, ` : '') + paginasDoEmail(r.comEmail));
       }
     } catch (e) {
       // arquivo fechado no meio da procura: não é erro
@@ -1749,21 +2100,31 @@ async function procurarArquivos(lista) {
   if (doc) desenharTela();
   atualizar();
   if (total) chamarLista();
+  // o aviso de e-mail fica à vista no fim da procura, também com as opções da procura abertas, que o empurravam para
+  // baixo da tela; a mensagem rápida some, ele não (8ª auditoria, R8-05 e R8-06)
+  if (emails.length && !el.avisoEmail.hidden) {
+    const opcoes = el.resumoOpcoes.closest('details');
+    if (opcoes?.open) opcoes.open = false;
+    if (!total) el.avisoEmail.scrollIntoView({ block: 'nearest' });
+  }
   // o resultado é só dos arquivos procurados até o fim, e diz quais quando não é o da tela (revisão do Codex na
   // 1.2.3-rc.1: fechar o arquivo no meio da procura mostrava "Nada encontrado" sobre outro, ainda não procurado)
+  // o e-mail vai à frente de qualquer outro aviso e não some sozinho da tela (fica também embaixo do resumo)
+  const dizer = (texto, forcar) => avisar(emails.length ? `Há endereço de e-mail ${emails.join('; ')}: tarje à mão. ${texto}` : texto,
+    forcar || !!emails.length);
   const onde = procurados.length > 1 ? ` em ${procurados.length} arquivos`
     : procurados.length && procurados[0] !== doc ? ` em ${procurados[0].nome}` : '';
   // procura que falhou nunca vira "Nada encontrado": isso daria falsa segurança (auditoria de 29/10/2026)
   if (!procurados.length && !falharam.length) {
-    avisar('A procura parou: o arquivo foi fechado antes do fim.', true);
+    dizer('A procura parou: o arquivo foi fechado antes do fim.', true);
   } else if (falharam.length) {
-    avisar(`A procura em ${falharam.join(', ')} não terminou: tente de novo. Até lá, não conte com as sugestões ` +
+    dizer(`A procura em ${falharam.join(', ')} não terminou: tente de novo. Até lá, não conte com as sugestões ` +
       'desse arquivo.', true);
   } else if (incompletos.length) {
-    avisar(`Procura incompleta: os campos de formulário e as anotações de ${incompletos.join('; ')} não puderam ser ` +
+    dizer(`Procura incompleta: os campos de formulário e as anotações de ${incompletos.join('; ')} não puderam ser ` +
       `lidos. ${total ? `Há ${sugestoes(total)} no resto. ` : ''}Confira essas páginas à mão ou procure de novo. ${SO_AJUDA}`, true);
   } else if (semTexto) {
-    avisar(`${semTexto} página(s) sem texto${onde} (talvez digitalizadas): nelas a procura não funciona, tarje à mão.` +
+    dizer(`${semTexto} página(s) sem texto${onde} (talvez digitalizadas): nelas a procura não funciona, tarje à mão.` +
       (ocrDisponivel() ? '' : ' A versão com OCR lê páginas digitalizadas.') + ' ' + (total ? SO_AJUDA : NADA_NAO_QUER_DIZER), true);
   } else if (desenhos.length || camadas.length) {
     // a página com imagem ou desenho: o programa pode não ver o dado desenhado nela (regra da gestão na rc.5); a de
@@ -1777,10 +2138,10 @@ async function procurarArquivos(lista) {
       partes.push(`${camadas.join('; ')}: texto com letras que o programa não lê direito; o dado pode estar escrito ` +
         'nela sem ser achado; confira a página inteira.');
     }
-    avisar(`${sugestoes(total)}${onde}. ${partes.join(' ')} ${total ? SO_AJUDA : NADA_NAO_QUER_DIZER}`, true);
+    dizer(`${sugestoes(total)}${onde}. ${partes.join(' ')} ${total ? SO_AJUDA : NADA_NAO_QUER_DIZER}`, true);
   } else {
-    avisar(total ? `${sugestoes(total)}${onde}. Clique numa sugestão para ver onde está e aceitar as certas. ${SO_AJUDA}`
-      : `Nada encontrado nos tipos marcados. ${NADA_NAO_QUER_DIZER}`);
+    dizer(total ? `${sugestoes(total)}${onde}. Clique numa sugestão para ver onde está e aceitar as certas. ${SO_AJUDA}`
+      : `${emails.length ? 'Nenhuma sugestão' : 'Nada encontrado'} nos tipos marcados. ${NADA_NAO_QUER_DIZER}`);
   }
 }
 
@@ -1880,6 +2241,8 @@ async function mostrarSugestao(sg, i, marcar = true) {
   destaque = sg;
   escolhida = { sg, i };
   if (marcar) sg.conferida = true;
+  // aberta na tela (também a que abre sozinha): a folha de conferência só conta como vista uma a uma a que foi aberta
+  sg.aberta = true;
   // a página ainda não vista (a com imagem ou desenho, depois da procura) passa a contar como vista ao abrir nela
   if (i !== atual || !doc.paginas[i].vista) await mostrar(i);
   else desenharTela();
@@ -1928,7 +2291,7 @@ function aceitarEscolhida() {
   if (k < 0) return;
   escolhida = null;
   aceitar([[atual, k]]);
-  avisar('1 tarja aplicada.' + (abrirProximaConfira() ? ' A próxima sugestão "confira" está aberta.' : ''));
+  avisar('1 tarja aplicada.' + (abrirProximaSugestao() ? ' A próxima sugestão está aberta.' : ''));
 }
 
 function descartarEscolhida() {
@@ -1936,10 +2299,12 @@ function descartarEscolhida() {
   const k = escolhida && escolhida.i === atual ? p.sugestoes.indexOf(escolhida.sg) : -1;
   if (k < 0) return;
   escolhida = null;
-  p.sugestoes.splice(k, 1);
+  descarte(chaveDa(p.sugestoes[k]), true);
+  refazerSugestoes(atual);
+  agendarAndamento();
   desenharTela();
   atualizar();
-  if (abrirProximaConfira()) avisar('Sugestão descartada. A próxima sugestão "confira" está aberta.');
+  if (abrirProximaSugestao()) avisar('Sugestão descartada. A próxima sugestão está aberta.');
 }
 
 // leva o painel até a lista de sugestões e chama a atenção para ela
@@ -2003,6 +2368,9 @@ function resumoSugestoes() {
   return `${total} pendente(s): ${partes.join(', ')}`;
 }
 
+// "na página 2", "nas páginas 1, 3": onde há e-mail para tarjar à mão
+const paginasDoEmail = (lista) => (lista.length === 1 ? `na página ${lista[0]}` : `nas páginas ${lista.join(', ')}`);
+
 // "1 sugestão", "3 sugestões": o plural certo nos avisos (pedido da gestão na rc.9)
 const sugestoes = (n) => (n === 1 ? '1 sugestão' : `${n} sugestões`);
 // desde a rc.12: a parte automática é só uma ajuda, nada dispensa a revisão humana visual
@@ -2021,27 +2389,33 @@ function aceitar(pares) {
   for (const [i, ks] of porPagina) {
     const p = doc.paginas[i];
     const novas = [];
-    for (const k of ks) for (const c of p.sugestoes[k].caixas) novas.push({ tipo: 'tarja', cor, ...c });
+    // busca: a tarja veio de uma sugestão da busca (para o lembrete ao salvar e a contagem da folha de conferência)
+    // aberta: a sugestão foi aberta na tela antes de virar tarja (7ª auditoria: a folha declarava revisão uma a uma
+    // também para o grupo aceito por "Aceitar marcadas" sem abrir)
+    for (const k of ks) {
+      const aberta = !!p.sugestoes[k].aberta;
+      const { pesquisa, item } = p.sugestoes[k];
+      for (const c of p.sugestoes[k].caixas) novas.push({ tipo: 'tarja', cor, ...c, busca: true, ...(aberta && { aberta }), pesquisa, item });
+    }
     // guarda as sugestões de antes: desfazer o aceite devolve as tarjas e as sugestões
     mudancas.push({ pagina: i, antes: p.marcas.slice(), depois: [...p.marcas, ...novas], sugestoes: p.sugestoes.slice(),
-                    aceitas: ks.length });
+                    aceitas: new Set(ks.map((k) => chaveDa(p.sugestoes[k]))) });
   }
   if (mudancas.length) registrar(mudancas);
 }
 
-function aceitarPagina() {
-  const sugestoes = doc.paginas[atual].sugestoes;
-  const pares = sugestoes.flatMap((sg, k) => (naoVista(sg) ? [] : [[atual, k]]));
-  aceitar(pares);
-  if (pares.length < sugestoes.length) avisoAceitas(pares.length, sugestoes.length - pares.length);
-}
-
-function aceitarTodas() {
-  const pares = [];
-  let ficaram = 0;
-  doc.paginas.forEach((p, i) => p.sugestoes.forEach((sg, k) => (naoVista(sg) ? ficaram++ : pares.push([i, k]))));
-  aceitar(pares);
-  avisoAceitas(pares.length, ficaram);
+// Sem "Aceitar todas" nem "Aceitar desta página" (decisão do professor, 16/12/2026: a tarja manual é o caminho
+// recomendado, e cada sugestão da busca é vista antes de virar tarja). "Ver uma por uma" abre a próxima: primeiro as
+// "confira" que ninguém abriu, depois as outras, começando pela página da tela.
+function abrirProximaSugestao() {
+  if (!doc) return false;
+  if (abrirProximaConfira()) return true;
+  const ordem = [atual, ...doc.paginas.map((_, i) => i).filter((i) => i !== atual)];
+  for (const i of ordem) {
+    const sg = doc.paginas[i].sugestoes.find((s) => !s.desmarcada) || doc.paginas[i].sugestoes[0];
+    if (sg) { mostrarSugestao(sg, i, false); return true; }
+  }
+  return false;
 }
 
 // Descartar continua permitido, por ser escolha explícita, mas a sugestão "confira" que ninguém abriu pede confirmação:
@@ -2050,7 +2424,8 @@ function descartar() {
   const naoVistas = doc.paginas.reduce((n, p) => n + p.sugestoes.filter(naoVista).length, 0);
   if (naoVistas && !confirm(`${naoVistas === 1 ? '1 sugestão marcada com "confira" não foi conferida' : `${naoVistas} sugestões marcadas com "confira" não foram conferidas`}. Se descartar, ` +
     `${naoVistas === 1 ? 'esse dado continua legível' : 'esses dados continuam legíveis'} no PDF. Descartar mesmo assim?`)) return;
-  for (const p of doc.paginas) p.sugestoes = [];
+  doc.paginas.forEach((p, i) => { for (const sg of p.sugestoes) descarte(chaveDa(sg), true); refazerSugestoes(i); });
+  agendarAndamento();
   desenharTela();
   atualizar();
 }
@@ -2128,23 +2503,53 @@ function folhaConferencia(pdf, formato, quando, letras) {
   const dpi = menorDpi < DPI_SAIDA ? `${DPI_SAIDA} ppp (páginas muito grandes com até ${menorDpi} ppp)` : `${DPI_SAIDA} ppp`;
   escrever(`Páginas: ${doc.paginas.length}, cada uma refeita como imagem ${formato.toUpperCase()} a ${dpi}. ` +
     `O texto coberto pelas tarjas não existe neste arquivo.`);
-  escrever(`Tarjas: ${totalTarjas}. Traços de caneta: ${totalTracos}.`);
-  if (doc.procurou) {
-    const usados = doc.procurou.map((t) => TIPOS[t]);
-    if (doc.termosProcurados) usados.push(`lista de ${doc.termosProcurados} termo(s) do usuário (os termos não aparecem nesta folha)`);
-    escrever(`Procura automática usada para: ${usados.join(', ')}. ` +
-      `Sugestões aceitas: ${doc.aceitas}. Sugestões não aceitas: ${doc.paginas.reduce((n, p) => n + p.sugestoes.length, 0)}.`);
+  const daBusca = doc.paginas.reduce((n, p) => n + p.marcas.filter((m) => m.tipo === 'tarja' && m.busca).length, 0);
+  const abertas = doc.paginas.reduce((n, p) => n + p.marcas.filter((m) => m.tipo === 'tarja' && m.busca && m.aberta).length, 0);
+  const semOrigem = doc.paginas.reduce((n, p) => n + p.marcas.filter((m) => m.semOrigem).length, 0);
+  escrever(`Tarjas: ${totalTarjas} (${totalTarjas - daBusca - semOrigem} marcadas à mão, ${daBusca} vindas da busca automática: ` +
+    `${abertas} abertas uma a uma e ${daBusca - abertas} aceitas sem abrir` +
+    (semOrigem ? `; ${semOrigem} recuperadas de uma versão anterior, sem registro de origem` : '') + `). Traços de caneta: ${totalTracos}.`);
+  // cada procura com os tipos dela e as tarjas que vieram dela (9ª auditoria, R9-04: a folha dava à última procura as
+  // tarjas das anteriores)
+  const daProcura = (num) => doc.paginas.reduce((n, p) => n + p.marcas.filter((m) => m.tipo === 'tarja' && m.busca && m.pesquisa === num).length, 0);
+  if (doc.pesquisas.length) {
+    doc.pesquisas.forEach((q, k) => {
+      const usados = q.tipos.map((t) => TIPOS[t]);
+      if (q.termos) usados.push(`lista de ${q.termos} termo(s) do usuário (os termos não aparecem nesta folha)`);
+      const c = contasDaProcura(k + 1);
+      escrever(`Procura automática ${k + 1}${q.recuperada ? ' (feita antes de o andamento ser recuperado)' : ''}: ` +
+        `${usados.join(', ') || 'nenhum tipo'}. ` + (c ? `Sugestões dela: ${c.total} oferecida(s): ` +
+        `${c.aceitas} aceita(s), ${c.descartadas} descartada(s) (recusadas ou com a tarja apagada depois) e ${c.semDecisao} sem decisão` : 'Sugestões dela: sem registro') +
+        `. Tarjas vindas dela: ${daProcura(k + 1)}.`);
+    });
+    const semNumero = doc.paginas.reduce((n, p) => n + p.marcas.filter((m) => m.tipo === 'tarja' && m.busca && !m.pesquisa).length, 0);
+    if (semNumero) escrever(`Tarjas da busca sem registro de qual procura: ${semNumero}.`);
+  } else if (daBusca) {
+    escrever(`Procura automática: usada antes de o andamento ser recuperado (os tipos procurados não foram guardados); ` +
+      `${daBusca} tarjas vieram dela.`);
+  } else if (semOrigem) {
+    escrever('Procura automática: sem registro de uso (as marcas recuperadas são de uma versão anterior, que não guardava isso).');
   } else {
-    escrever('Procura automática: não usada.');
+    escrever('Procura automática: não usada nesta sessão de trabalho.');
   }
+  // só se salva com todas conferidas (salvar() barra antes): a frase é verdadeira em toda folha. O programa sabe que o
+  // botão foi usado em cada página, não quem o usou nem o que a pessoa olhou
+  escrever(`Conferência página por página: as ${doc.paginas.length} página(s) foram confirmadas uma a uma ` +
+    '("Conferi esta página"), depois da última mudança em cada uma. A busca automática é só uma ajuda e pode deixar passar dados.');
   const semTexto = doc.paginas.filter((p) => p.semTexto).length;
-  if (semTexto) escrever(`Páginas sem texto (procura automática não se aplica): ${semTexto}.`);
+  if (semTexto) escrever(`Páginas sem texto próprio na última procura (talvez digitalizadas): ${semTexto}.`);
   const lidasOcr = doc.paginas.filter((p) => p.ocr).length;
-  if (lidasOcr) escrever(`Páginas digitalizadas lidas por OCR: ${lidasOcr} (o texto reconhecido não fica neste arquivo).`);
+  if (lidasOcr) escrever(`Páginas digitalizadas lidas por OCR: ${lidasOcr} (na última procura; o texto reconhecido não fica neste arquivo).`);
   // o texto em si não vai para a folha: o que não coube na tarja aparecia aqui inteiro e pesquisável (auditoria de 15/12, 12)
-  escrever(rotuloTarja ? 'Texto nas tarjas: sim (o texto não é repetido nesta folha).' : 'Texto nas tarjas: nenhum.');
+  // só conta a tarja em que o texto foi escrito (10ª auditoria, R10-04) e ficou inteiro à vista (11ª, R11-02)
+  const comTexto = rotuloTarja ? doc.paginas.reduce((n, p, i) => n + p.marcas.filter((_, k) => textoAVista(i, k)).length, 0) : 0;
+  // nenhuma com lugar para o texto (ou nenhuma tarja): ele não foi escrito
+  const escrito = doc.paginas.some((p) => p.marcas.some((m) => m.tipo === 'tarja' && fonteNaTarja(m) > 0));
+  escrever(!escrito ? 'Texto nas tarjas: nenhum.'
+    : `Texto nas tarjas: inteiro à vista em ${comTexto} de ${totalTarjas} tarja(s)` +
+      (comTexto < totalTarjas ? '; nas outras não coube ou pode ter outra marca por cima' : '') + ' (o texto não é repetido nesta folha).');
   escrever(`Carimbo: ${carimbo.ativo ? (carimbo.todas ? 'em todas as páginas' : 'na página ' + (carimbo.pagina + 1)) : 'não'}.`);
-  escrever('Revisão: quem salvou confirmou ter visto e revisado todas as páginas.');
+  escrever('Revisão: antes de salvar, foi marcada a confirmação de que todas as páginas foram vistas e revisadas.');
   escrever(`Conferência automática: antes de terminar, o Tarja Livre leu de novo as ${doc.paginas.length} página(s) ` +
     `refeitas e encontrou ${letras} caracteres de texto extraível.`);
   y += 8;
@@ -2166,6 +2571,15 @@ function travarInterface(sim) {
 async function salvar() {
   // um salvar por vez (auditoria TL-X11): o segundo pedido, com o primeiro ainda na caixa ou gerando, não faz nada
   if (ocupado() || !doc || !el.revisei.checked) return;
+  if (gestoEmCurso()) { avisar(SOLTE, true); return; }
+  // o dia virou depois da conferência: a data do carimbo muda agora, e a conferência dele cai
+  acertarData();
+  const faltam = doc.paginas.flatMap((p, i) => (p.conferida ? [] : [i + 1]));
+  if (faltam.length) {
+    avisar(`Confira ${faltam.length === 1 ? 'a página' : 'as páginas'} ${faltam.slice(0, 8).join(', ')}${faltam.length > 8 ? '...' : ''} ` +
+      'antes de salvar: olhe cada uma inteira e clique em "Conferi esta página".', true);
+    return;
+  }
   if (procurando) {
     avisar('Espere a procura terminar: as sugestões dela ainda não estão na página. Depois confira e salve.', true);
     return;
@@ -2250,19 +2664,24 @@ async function salvar() {
     const hashSaida = await sha256(bytes);
     conferirOrigem();
     const nomeFinal = await gravar(destino, bytes);
-    origem.salvo = true;
-    // no download comum o programa não sabe se o arquivo chegou (o navegador pode cancelar e a tela dizia "salvo"):
-    // o andamento fica guardado; só o "Salvar como", que espera a gravação terminar, o apaga (auditoria de 15/12, 03)
+    // Só o Salvar como espera o fechamento da escrita. O navegador pode recusar o download depois do clique.
+    origem.salvo = !!destino;
     origem.baixado = !destino;
-    if (destino) esquecerAndamento(origem.hash);
-    else agendarAndamento();
     origem.hashSaida = hashSaida;
-    origem.conferencia = `Conferido: o PDF salvo foi lido de novo e tem 0 caracteres de texto nas ${origem.paginas.length} página(s) refeitas.`;
+    origem.conferencia = `Conferido: o PDF gerado foi lido de novo e tem 0 caracteres de texto nas ${origem.paginas.length} página(s) refeitas.`;
+    let guarda = '';
+    if (destino) await esquecerAndamento(origem.hash);
+    else if (!el.guardarAndamento.checked) guarda = ' A recuperação está desligada.';
+    else if (!await gravarAndamento()) guarda = ' Não foi possível guardar as marcas. Mantenha o arquivo aberto.';
+    else if (origem.paginas.some((p) => p.marcas.length)) guarda = ' Para recuperar as marcas, reabra o original.';
     el.barraProgresso.style.width = '100%';
     const faltam = docs.filter((d) => !d.hashSaida).length;
+    // lembrete quando parte das tarjas veio da busca (decisão do professor, 16/12/2026)
+    const lembrete = origem.paginas.some((p) => p.marcas.some((m) => m.busca))
+      ? ' Parte das tarjas veio da busca automática, que pode deixar dados passarem. Confira o PDF salvo página por página.' : '';
     avisar((destino ? 'PDF salvo como ' + nomeFinal + '. Abra e confira antes de compartilhar.'
       : 'PDF enviado para download como ' + nomeFinal + '. Confira se ele chegou à pasta de downloads e abra antes de ' +
-        'compartilhar; as tarjas ficam guardadas neste computador até você salvar de novo ou fechar sem salvar.') +
+        'compartilhar.' + guarda) + lembrete +
       (faltam ? ` Falta(m) ${faltam} arquivo(s).` : ''), true);
   } catch (e) {
     console.warn('falha ao salvar', e);
@@ -2279,6 +2698,7 @@ async function salvar() {
     document.body.classList.remove('ocupado');
     travarInterface(false);
     el.btSalvar.textContent = 'Salvar PDF tarjado';
+    acertarData();   // o dia pode ter virado durante o salvamento, que saiu com a data conferida
     setTimeout(() => { el.progresso.hidden = true; el.barraProgresso.style.width = '0'; }, 1200);
     atualizar();
   }
@@ -2376,15 +2796,19 @@ function atualizar() {
   el.zoomTexto.textContent = Math.round(zoom * 100) + '%';
   el.paginaTexto.textContent = tem ? `${atual + 1} de ${doc.paginas.length}` : '0 de 0';
   const pend = tem ? doc.paginas.reduce((n, p) => n + p.sugestoes.length, 0) : 0;
-  el.btAceitarPagina.disabled = !tem || !doc.paginas[atual].sugestoes.length;
-  el.btAceitarTodas.disabled = el.btDescartar.disabled = !pend;
+  el.btDescartar.disabled = !pend;
   el.resumoAchados.textContent = tem ? resumoSugestoes() : '';
+  const comEmail = tem && (doc.procurou || doc.pesquisas.length) ? doc.paginasEmail || [] : [];
+  el.avisoEmail.hidden = !comEmail.length;
+  el.avisoEmail.textContent = comEmail.length ? `Há endereço de e-mail ${paginasDoEmail(comEmail)}: tarje à mão.` : '';
   el.btSugestoes.hidden = !pend;
-  // o botão principal: "Conferir e aceitar" abre a primeira "confira" que falta, com Aceitar e Descartar junto dela, e
-  // vai passando uma por uma; sem "confira" pendente, vira "Aceitar todas" (retorno do professor na rc.9)
-  const faltaVer = tem ? doc.paginas.reduce((n, p) => n + p.sugestoes.filter(naoVista).length, 0) : 0;
+  // o botão principal, "Ver uma por uma", abre cada sugestão na página, com Aceitar e Descartar junto dela (decisão do
+  // professor, 16/12/2026: sem aceitar tudo com um clique)
   el.btConferir.hidden = !pend;
-  el.btConferir.textContent = faltaVer ? `Conferir e aceitar (${pend})` : `Aceitar todas (${pend})`;
+  el.btConferir.textContent = `Ver uma por uma (${pend})`;
+  // com tarja que veio da busca, a revisão lembra que a busca não basta
+  const daBusca = tem && doc.paginas.some((p) => p.marcas.some((m) => m.busca));
+  el.textoRevisei.textContent = daBusca ? 'Olhei todas as páginas com os meus olhos: a busca não basta' : 'Revisei todas as páginas';
   el.btSugestoes.textContent = pend === 1 ? '1 sugestão para conferir' : `${pend} sugestões para conferir`;
   el.passosSugestoes.hidden = !pend;
   if (!tem) el.acoesSugestao.hidden = true;
@@ -2394,12 +2818,25 @@ function atualizar() {
   el.infoVistas.textContent = `${vistas} de ${total}`;
   el.barraVistas.style.width = total ? Math.round((100 * vistas) / total) + '%' : '0';
   const todasVistas = tem && vistas === total;
+  // conferência página por página, obrigatória antes de salvar (decisão do professor, 17/12/2026)
+  const conferidas = tem ? doc.paginas.filter((p) => p.conferida).length : 0;
+  const todasConferidas = tem && conferidas === total;
+  el.infoConferidas.textContent = `${conferidas} de ${total}`;
+  const estaConferida = tem && doc.paginas[atual]?.conferida;
+  el.btConferiPagina.disabled = !tem || procurando || conferindo || !doc.paginas[atual]?.vista;
+  el.btConferiPagina.classList.toggle('feita', !!estaConferida);
+  el.btConferiPagina.textContent = estaConferida ? 'Página conferida ✓' : 'Conferi esta página';
+  el.ajudaDeclarada.hidden = !(tem && doc.procurou);
   // durante a procura, nem "Revisei" nem Salvar: o PDF salvo no meio dela sairia sem as tarjas das sugestões que ainda
   // vão chegar, sem pergunta nenhuma (revisão independente da gestão na rc.8, A3: Salvar 0,3 s depois de Procurar)
-  el.revisei.disabled = !todasVistas || procurando;
-  if (!todasVistas) el.revisei.checked = false;
+  el.revisei.disabled = !todasVistas || !todasConferidas || procurando;
+  if (!todasVistas || !todasConferidas) el.revisei.checked = false;
   const desenhoFalta = tem ? doc.paginas.flatMap((p, i) => (p.desenho && !p.vista ? [i + 1] : [])) : [];
-  el.dicaRevisei.textContent = !tem ? 'Abra um PDF.' : procurando ? 'Procurando: espere terminar para revisar e salvar.' : todasVistas
+  el.dicaRevisei.textContent = !tem ? 'Abra um PDF.' : procurando ? 'Procurando: espere terminar para revisar e salvar.'
+    : todasVistas && !todasConferidas
+      ? `Falta conferir ${total - conferidas === 1 ? '1 página' : `${total - conferidas} páginas`}: em cada uma, olhe a página ` +
+        'inteira e clique em "Conferi esta página" (tecla C).'
+    : todasVistas
     ? 'Confira de novo cada página antes de marcar.'
     : desenhoFalta.length && vistas + desenhoFalta.length === total
       ? `Passe pela${desenhoFalta.length > 1 ? 's' : ''} página${desenhoFalta.length > 1 ? 's' : ''} com aviso ` +
@@ -2412,10 +2849,9 @@ function atualizar() {
   el.infoHashSaida.textContent = tem ? doc.hashSaida : '';
   el.infoHashSaida.hidden = el.rotuloHashSaida.hidden = !(tem && doc.hashSaida);
   // depois de outra mudança, o código continua sendo o do último PDF gerado, e o rótulo diz isso
-  el.rotuloHashSaida.textContent = !tem || !doc.hashSaida ? '' : !doc.salvo
-    ? 'SHA-256 do último PDF gerado (houve mudança depois dele)'
-    : doc.baixado ? 'SHA-256 do PDF enviado para download' : 'SHA-256 do PDF salvo';
-  el.infoConferido.textContent = tem && doc.salvo && doc.conferencia ? doc.conferencia : '';
+  el.rotuloHashSaida.textContent = !tem || !doc.hashSaida ? '' : doc.baixado ? 'SHA-256 do PDF enviado para download'
+    : doc.salvo ? 'SHA-256 do PDF salvo' : 'SHA-256 do último PDF gerado (houve mudança depois dele)';
+  el.infoConferido.textContent = tem && (doc.salvo || doc.baixado) && doc.conferencia ? doc.conferencia : '';
   el.infoConferido.hidden = !el.infoConferido.textContent;
   el.btProcurar.disabled = !tem || procurando;
   el.btProcurarTodos.hidden = docs.length < 2;
@@ -2425,13 +2861,13 @@ function atualizar() {
   atualizarMiniaturas();
 }
 
-// próximo arquivo, depois do da tela, que ainda não foi salvo como está
+// Não voltar em círculo aos documentos já enviados para download sem alterações posteriores.
 function proximoArquivo() {
   if (!doc || docs.length < 2) return null;
   const k = docs.indexOf(doc);
   for (let j = 1; j < docs.length; j++) {
     const d = docs[(k + j) % docs.length];
-    if (!d.salvo || !d.hashSaida) return d;
+    if (!d.hashSaida || (!d.salvo && !d.baixado)) return d;
   }
   return null;
 }
@@ -2485,7 +2921,8 @@ function iniciar() {
       : pref.tiposVistos.includes(chave));
     c.checked = visto ? pref.tipos.includes(chave) : !DESMARCADOS.includes(chave);
     c.addEventListener('change', () => { gravarPref(); resumirOpcoes(); });
-    l.append(c, ' ' + nome);
+    // o e-mail não vira sugestão: a procura só avisa as páginas (decisão do professor, 16/12/2026)
+    l.append(c, ' ' + (chave === 'email' ? 'E-mail (só avisa as páginas)' : nome));
     el.tipos.append(l);
   }
   if (pref.formato === 'jpeg') el.formato.value = 'jpeg';
@@ -2543,11 +2980,10 @@ function iniciar() {
   el.btMais.addEventListener('click', () => mudarZoom(1));
   el.btAnterior.addEventListener('click', () => mostrar(atual - 1));
   el.btProxima.addEventListener('click', () => mostrar(atual + 1));
+  el.btConferiPagina.addEventListener('click', conferirPagina);
   el.btProcurar.addEventListener('click', () => doc && procurarArquivos([doc]));
   el.btProcurarTodos.addEventListener('click', () => procurarArquivos(docs.slice()));
   el.btProximo.addEventListener('click', () => ativar(proximoArquivo()));
-  el.btAceitarPagina.addEventListener('click', aceitarPagina);
-  el.btAceitarTodas.addEventListener('click', aceitarTodas);
   el.btAceitarMarcadas.addEventListener('click', aceitarMarcadas);
   el.rotuloTarja.addEventListener('input', () => {
     rotuloTarja = el.rotuloTarja.value.replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -2560,8 +2996,7 @@ function iniciar() {
   el.btSugestoes.addEventListener('click', chamarLista);
   el.btConferir.addEventListener('click', () => {
     if (!doc) return;
-    if (abrirProximaConfira()) avisar('Confira a sugestão aberta na página e clique em Aceitar ou Descartar, junto dela; a próxima abre em seguida.');
-    else aceitarTodas();
+    if (abrirProximaSugestao()) avisar('Veja a sugestão aberta na página e clique em Aceitar ou Descartar, junto dela; a próxima abre em seguida.');
   });
   el.btAceitarEsta.addEventListener('click', aceitarEscolhida);
   el.btDescartarEsta.addEventListener('click', descartarEscolhida);
@@ -2569,12 +3004,19 @@ function iniciar() {
   el.carTexto.addEventListener('input', mudouCarimbo);
   el.opOcr.hidden = !ocrDisponivel();
   lerTermosGuardados();
+  mostrarListaAntiga();
+  // o "Apagar tudo" de antes ainda não terminou (outra janela do Tarja segura os arquivos), ou foi pedido em outra janela
+  let anotada = false;
+  try { anotada = sessionStorage.getItem(LIMPEZA) === '1'; } catch (e) { console.warn('limpeza não lida', e); }
+  if (NO_PROGRAMA && (window.__tarjaLimpeza === true || anotada)) pararDeGuardar();
+  if (canalLimpeza) canalLimpeza.onmessage = (ev) => { if (ev.data === 'limpeza') pararDeGuardar(); };
   mudouTermos();
   el.termos.addEventListener('input', mudouTermos);
   el.btImportarTermos.addEventListener('click', () => el.entradaTermos.click());
   el.entradaTermos.addEventListener('change', () => { importarTermos(el.entradaTermos.files[0]); el.entradaTermos.value = ''; });
   el.btLimparTermos.addEventListener('click', () => { el.termos.value = ''; mudouTermos(); });
   for (const c of [el.termoInteira, el.termoAcento]) c.addEventListener('change', mudouTermos);
+  el.btApagarListaAntiga?.addEventListener('click', apagarListaAntiga);
   el.termoGuardar.addEventListener('change', () => {
     if (el.termoGuardar.checked) {
       if (!confirm('Guardar a lista de nomes neste computador?\n\nQualquer pessoa que usar este mesmo usuário do ' +
@@ -2583,10 +3025,10 @@ function iniciar() {
         return;
       }
       guardarTermos();
-      avisar('A lista fica guardada neste navegador até você desmarcar "Guardar".');
+      avisar('A lista fica guardada neste computador até você desmarcar "Guardar" ou usar "Apagar tudo".');
     } else {
       esquecerTermos();
-      avisar('Lista apagada deste computador.');
+      avisar('A lista não fica mais guardada. Podem sobrar restos nos arquivos internos: para tirá-los, use "Apagar tudo", em Ajustes, e feche o programa.');
     }
   });
   el.carUma.addEventListener('click', () => { if (doc) { carimbo.pagina = atual; mudouCarimbo(); } });
@@ -2615,6 +3057,19 @@ function iniciar() {
     else avisar('Solte um ou mais arquivos PDF.', true);
   });
 
+  // Enter segurado repete o clique do botão com o foco: aceitava, conferia ou descartava em série (11ª auditoria, R11-09)
+  window.addEventListener('keydown', (ev) => {
+    if (ev.repeat && ev.key === 'Enter' && ev.target.closest?.('button, a, summary')) ev.preventDefault();
+  }, true);
+  // o foco chegou pelo teclado (Tab) ou por um clique? Só no primeiro caso o Espaço é do botão (R11-08)
+  let focoPeloTeclado = false;
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') focoPeloTeclado = true; }, true);
+  window.addEventListener('pointerdown', () => { focoPeloTeclado = false; }, true);
+  // o dia pode virar com o programa aberto
+  setInterval(acertarData, 30000);
+  window.addEventListener('focus', acertarData);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) acertarData(); });
+
   window.addEventListener('keydown', (ev) => {
     if (ocupado() || ev.target.closest('textarea, input, select') || el.sobre.open || !doc) return;
     const ctrl = ev.ctrlKey || ev.metaKey;
@@ -2623,9 +3078,13 @@ function iniciar() {
     else if (ctrl) return;
     else if (ev.key === 'ArrowLeft') { ev.preventDefault(); mostrar(atual - 1); }
     else if (ev.key === 'ArrowRight') { ev.preventDefault(); mostrar(atual + 1); }
+    // a repetição automática da tecla segurada não confere: uma pressão, uma página (10ª auditoria, R10-02)
+    else if (ev.key === 'c' || ev.key === 'C') { ev.preventDefault(); if (!ev.repeat) conferirPagina(); }
     else if (ev.key === '+' || ev.key === '=') mudarZoom(1);
     else if (ev.key === '-') mudarZoom(-1);
     else if (ev.key === ' ') {
+      // com o foco num botão, chegado pelo teclado, o Espaço aciona o botão, como em todo programa
+      if (focoPeloTeclado && ev.target.closest('button, a, summary')) return;
       // segurar a barra de espaço vira Mão por um momento, como nos editores de imagem
       ev.preventDefault();
       espacoPreso = true;
@@ -2648,6 +3107,9 @@ function iniciar() {
     if (docs.some((d) => !d.salvo)) { ev.preventDefault(); ev.returnValue = ''; }
   });
   atualizar();
+  // a janela própria (app/src/main.rs) pergunta por esta marca para tirar a tela de abertura: depois de pintar a
+  // primeira vez (dois quadros), sem ponte entre a página e o programa
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.__tarjaPintou = true; }));
 }
 
 // worker do PDF.js a partir do texto guardado na própria página: funciona aberto direto do disco, sem servidor

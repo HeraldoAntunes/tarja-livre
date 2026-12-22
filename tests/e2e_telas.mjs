@@ -13,7 +13,7 @@ import { RAIZ, montar, abrirNavegador } from './navegador.mjs';
 const CAPTURAS = process.argv[2] || join(RAIZ, 'files', 'e2e-telas');
 const PDF = readFileSync(join(RAIZ, 'tests', 'fixtures', 'tarja-teste.pdf'));
 const TELAS = [[1366, 768], [1280, 720], [1024, 768]];
-const BOTOES = ['btAbrir', 'btSobre', 'btProcurar', 'btAceitarTodas', 'revisei', 'btSalvar', 'btProxima', 'btAnterior'];
+const BOTOES = ['btAbrir', 'btSobre', 'btProcurar', 'btDescartar', 'revisei', 'btSalvar', 'btProxima', 'btAnterior'];
 
 montar();
 for (const [largura, altura] of TELAS) {
@@ -22,7 +22,7 @@ for (const [largura, altura] of TELAS) {
   await n.cdp('Emulation.setDeviceMetricsOverride', { width: largura, height: altura, deviceScaleFactor: 1, mobile: false });
   await n.enviarArquivo(PDF, 'teste.pdf');
   await n.ate(`document.getElementById('tela').dataset.pagina === '1'`, 'abrir o PDF de teste', 30000);
-  // o Aceitar todas fica em "Mais opções" desde a 1.2.3-rc.10: aberto, ele tem de caber e ficar clicável
+  // os botões de "Mais opções" (desde a 1.2.5, sem o Aceitar todas): aberto, o Descartar tem de caber e ficar clicável
   await n.js(`document.getElementById('maisOpcoes').open = true`);
   const r = await n.js(`(() => {
     const vazaLado = document.documentElement.scrollWidth > innerWidth + 1;

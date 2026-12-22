@@ -13,10 +13,13 @@ import { fileURLToPath } from 'node:url';
 import { cpfValido, cnpjValido } from '../src/achados.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const CPF_FICTICIOS = ['831.975.872-60', '514.334.988-55', '833.311.475-08', '834.068.419-10'];
+// 123.456.789-09: o CPF de exemplo das entradas da 8ª auditoria externa (sequência de exemplo, não é de ninguém)
+export const CPF_FICTICIOS = ['831.975.872-60', '514.334.988-55', '833.311.475-08', '834.068.419-10', '123.456.789-09'];
 export const CNPJ_FICTICIOS = ['19.808.456/0001-00'];
 // app/web, app/target e app/gen saem da montagem do exe (cópia do HTML montado, com as licenças das bibliotecas)
-const FORA = new Set(['.git', 'vendor', 'dist', 'files', 'node_modules', 'web', 'target', 'gen', 'para-virustotal']);
+// THIRD-PARTY-NOTICES-EXE.md: textos das licenças das bibliotecas Rust, com os contatos dos autores delas (gerado por
+// scripts/avisos_exe.py), como o vendor/
+const FORA = new Set(['.git', 'vendor', 'dist', 'files', 'node_modules', 'web', 'target', 'gen', 'para-virustotal', 'THIRD-PARTY-NOTICES-EXE.md']);
 
 function arquivos(pasta) {
   return readdirSync(pasta).flatMap((n) => {

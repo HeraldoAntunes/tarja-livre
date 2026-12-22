@@ -23,7 +23,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 E2E = ["e2e", "e2e_pdf_teste", "e2e_varios", "e2e_ocr", "e2e_camada_ocr", "e2e_andamento", "e2e_auditoria", "e2e_auditoria2",
        "e2e_export_real", "e2e_telas", "e2e_fechar_no_meio", "e2e_confira", "e2e_procura_fechar",
-       "e2e_prova_ocr", "e2e_retornos", "e2e_leigo", "e2e_auditoria3"]
+       "e2e_prova_ocr", "e2e_retornos", "e2e_leigo", "e2e_auditoria3", "e2e_troca_aba", "e2e_auditoria5", "e2e_auditoria6", "e2e_auditoria7", "e2e_auditoria8", "e2e_auditoria9", "e2e_auditoria10",
+       "e2e_apagar_tudo", "e2e_auditoria11"]
 
 
 def rodar(nome: str, comando: list[str], limite: int) -> bool:
@@ -42,7 +43,8 @@ def main() -> int:
     testes = [("rápidos", ["node", "--test", "tests/achados.test.mjs", "tests/jspdf-imagem.test.mjs", "tests/montar.test.mjs", "tests/ficticios.test.mjs", "tests/ocr-email.test.mjs", "tests/miniaturas.test.mjs", "tests/tinta.test.mjs"], 600)]
     testes.append(("propriedades", ["node", "--test", "tests/propriedades/propriedades.test.js"], 600))
     if "--sem-janela" not in sys.argv:
-        testes += [(t, ["node", f"tests/{t}.mjs"], 900) for t in E2E]
+        # o e2e_auditoria7 tarja à mão e salva 130 PDFs em dois formatos: até 30 min
+        testes += [(t, ["node", f"tests/{t}.mjs"], 1800 if t in ("e2e_auditoria7", "e2e_auditoria8") else 900) for t in E2E]
         if "--sem-auditoria" not in sys.argv:
             testes.append(("auditoria externa", [sys.executable, "-X", "utf8", "tests/auditoria-ext/rodar.py"], 900))
     falhas = [nome for nome, comando, limite in testes if not rodar(nome, comando, limite)]

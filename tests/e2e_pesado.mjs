@@ -62,7 +62,7 @@ await cronometro('procurar', async () => {
 });
 await cronometro('aceitar', async () => {
   if (IMAGEM) await n.conferirSugestoes();
-  await n.clicar('btAceitarTodas');
+  await n.clicar('btAceitarMarcadas');
   await n.ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar todas', 300000);
 });
 await cronometro('verTodas', async () => {

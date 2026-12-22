@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // texto usado dentro de uma expressão regular, com todos os caracteres especiais escapados
@@ -106,7 +107,8 @@ test('aviso de que a procura é só uma ajuda, nas duas versões: na seção da 
     const ajuda = html.match(/<p class="aviso-ajuda" id="avisoAjuda">([\s\S]*?)<\/p>/);
     assert.ok(ajuda, 'aviso na seção da procura em ' + nome);
     assert.doesNotMatch(ajuda[0], /\shidden/, 'à vista, sem clicar, em ' + nome);
-    assert.match(ajuda[1].replace(/\s+/g, ' '), /só uma ajuda e pode deixar dados passarem.*com os próprios olhos/, nome);
+    // desde a 1.2.5 (orientação do professor, 16/12/2026): o caminho recomendado é a tarja manual, e a busca só ajuda
+    assert.match(ajuda[1].replace(/\s+/g, ' '), /com cautela.*pode errar e deixar dados passarem.*prioridade à tarja feita por você.*documentos importantes.*à mão e confira página por página/, nome);
     assert.match(html, /nada dispensa olhar cada página com os próprios olhos/, 'nos passos do Conferir e aceitar em ' + nome);
     assert.match(html, /Isso não quer dizer que o documento não tem dados pessoais/, '"Nada encontrado" explicado em ' + nome);
     const secao = html.slice(html.indexOf('<section class="secao-procura">'), html.indexOf('id="opcoesProcura"'));
@@ -128,23 +130,28 @@ test('versão igual no programa, no CHANGELOG e no CITATION', () => {
   for (const { nome } of VERSOES) assert.ok(examinar(nome).html.includes(`VERSAO = '${versao}'`), 'versão em ' + nome);
 });
 
-test('Criar-atalho-TarjaLivre.cmd: CRLF, ícone embutido, PowerShell sem erro de sintaxe e nada da internet', () => {
-  const cmd = execFileSync('python', ['-X', 'utf8', '-c',
-    'import sys; sys.path.insert(0, "scripts"); import montar; sys.stdout.buffer.write(montar.criar_atalho().encode())'],
-  { cwd: RAIZ, maxBuffer: 1 << 24 }).toString('utf8');
-  assert.ok(!/[^\r]\n/.test(cmd), 'toda linha termina em CRLF');
-  const icone = cmd.match(/\$icone64 = '([A-Za-z0-9+/=]+)'/)?.[1];
-  assert.ok(icone, 'ícone no lugar do marcador');
-  assert.deepEqual(Buffer.from(icone, 'base64'), readFileSync(join(RAIZ, 'docs', 'img', 'icone.ico')), 'é o docs/img/icone.ico');
-  assert.doesNotMatch(cmd, /https?:\/\//, 'nenhum endereço da internet');
-  const partes = cmd.split('#--POWERSHELL--#');
-  assert.equal(partes.length, 2, 'um marcador só, o que separa o PowerShell (a linha do cmd monta o texto em dois pedaços)');
-  if (process.platform === 'win32') {
-    const erros = execFileSync('powershell', ['-NoProfile', '-Command',
-      '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(), [ref]$null, [ref]$e); $e.Count'],
-    { input: partes[1] }).toString().trim();
-    assert.equal(erros, '0', 'PowerShell sem erro de sintaxe');
-  }
+test('sem o Criar-atalho-TarjaLivre.cmd desde a 1.2.5 (o Defender o acusava, decisão do professor de 17/12/2026)', () => {
+  assert.ok(!existsSync(join(RAIZ, 'src', 'criar-atalho.cmd')), 'o modelo do .cmd saiu');
+  assert.doesNotMatch(readFileSync(join(RAIZ, 'scripts', 'montar.py'), 'utf8'), /criar_atalho|criar-atalho\.cmd/, 'o montador não gera o .cmd');
+  assert.doesNotMatch(readFileSync(join(RAIZ, 'README.md'), 'utf8'), /releases\/download\/[^)\s]*Criar-atalho/, 'o README não manda baixar o .cmd');
+});
+
+test('avisos das bibliotecas Rust do exe (7ª auditoria, achado 09): Tauri, Tao e Wry com o texto da licença, e a lista em dia com o Cargo.lock', () => {
+  const avisos = readFileSync(join(RAIZ, 'THIRD-PARTY-NOTICES-EXE.md'), 'utf8');
+  for (const b of ['tauri', 'tao', 'wry', 'webview2-com']) assert.match(avisos, new RegExp(`^### ${b} `, 'm'), b + ' com o texto da licença');
+  // gerado de novo a partir do Cargo.lock: tem de sair igual (sem o cargo ou sem os pacotes baixados, o teste pula)
+  const tmp = join(tmpdir(), `tarja-avisos-${process.pid}.md`);
+  try {
+    execFileSync('python', ['-I', '-X', 'utf8', join(RAIZ, 'scripts', 'avisos_exe.py'), '--saida', tmp], { cwd: RAIZ, stdio: 'pipe' });
+  } catch (e) { console.log('avisos do exe: cargo metadata indisponível, conferência pulada'); return; }
+  const novo = readFileSync(tmp, 'utf8'); rmSync(tmp, { force: true });
+  assert.ok(novo === avisos, 'THIRD-PARTY-NOTICES-EXE.md desatualizado: rode python -I -X utf8 scripts/avisos_exe.py');
+});
+
+test('pako (dentro do jsPDF) com as licenças MIT e Zlib no Sobre do HTML', () => {
+  const t = readFileSync(join(RAIZ, 'vendor', 'jspdf', 'PAKO-LICENSE.txt'), 'utf8');
+  assert.match(t, /The MIT License/); assert.match(t, /Jean-loup Gailly and Mark Adler/);
+  for (const { nome } of VERSOES) assert.ok(examinar(nome).html.includes('Jean-loup Gailly and Mark Adler'), 'licença Zlib do pako em ' + nome);
 });
 
 test('Instalar-TarjaLivre-<versão>.zip: o exe, a LICENSE, os avisos e o LEIA-ME, com os mesmos bytes a cada montagem', () => {
@@ -164,10 +171,46 @@ test('Instalar-TarjaLivre-<versão>.zip: o exe, a LICENSE, os avisos e o LEIA-ME
   const [v, iguais, nomes, exeIgual, bom, crlf, citaExe, licenca] = execFileSync('python', ['-X', 'utf8', '-c', py], { cwd: RAIZ })
     .toString('utf8').trim().split(/\r?\n/);
   assert.equal(iguais, 'True', 'duas montagens, o mesmo SHA-256');
-  assert.deepEqual(nomes.split('|'), [`TarjaLivre-${v}.exe`, 'LEIA-ME.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md'], 'conteúdo do zip');
+  assert.deepEqual(nomes.split('|'), [`TarjaLivre-${v}.exe`, 'LEIA-ME.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES-EXE.md'], 'conteúdo do zip');
   assert.equal(exeIgual, 'True', 'o exe dentro é o montado');
   assert.equal(bom, 'True', 'LEIA-ME com BOM (Bloco de Notas antigo)');
   assert.equal(crlf, 'True', 'LEIA-ME com CRLF');
   assert.equal(citaExe, 'True', 'LEIA-ME diz o nome do exe da versão');
   assert.equal(licenca, 'True', 'a LICENSE do repositório');
+});
+
+// 1.2.5 (decisão do professor, 16/12/2026): a tarja manual é o caminho recomendado; sem aceitar tudo com um clique
+test('o painel começa pela tarja manual, e não há "Aceitar todas" nem "Aceitar desta página"', () => {
+  for (const { nome } of VERSOES) {
+    const { html } = examinar(nome);
+    const manual = html.indexOf('<section class="secao-manual">'), busca = html.indexOf('<section class="secao-procura">');
+    assert.ok(manual > 0 && manual < busca, 'o quadro "Marque você o que cobrir" vem antes da busca em ' + nome);
+    assert.match(html, /<h2>Marque você o que cobrir<\/h2>/, nome);
+    assert.doesNotMatch(html, /id="btAceitarTodas"|id="btAceitarPagina"/, 'sem os botões de aceitar tudo em ' + nome);
+    assert.match(html, /id="btAceitarMarcadas"/, '"Aceitar marcadas" continua em ' + nome);
+  }
+});
+
+test('SPDX nos arquivos do exe e README sem prometer o que não acontece (LISTA-1.2.6: 13, 06, R8-09)', () => {
+  for (const f of ['app/build.rs', 'app/Cargo.toml', 'app/tauri.conf.json.license']) {
+    assert.match(readFileSync(join(RAIZ, ...f.split('/')), 'utf8'), /SPDX-License-Identifier: MIT/, 'SPDX em ' + f);
+  }
+  const readme = readFileSync(join(RAIZ, 'README.md'), 'utf8');
+  assert.match(readme, /certutil -hashfile Instalar-TarjaLivre-x\.y\.z\.zip SHA256/, 'verificação do zip de instalação');
+  assert.doesNotMatch(readme, /andamento some ao salvar, ao fechar o arquivo/, 'o download comum e o fechar mantêm o andamento');
+  assert.doesNotMatch(readFileSync(join(RAIZ, 'docs', 'GUIA-DE-USO.md'), 'utf8'), /some ao salvar, ao fechar o arquivo/, 'o Guia também');
+});
+
+test('R9-02 e R9-03 (limite da busca): o texto não promete que o aviso de e-mail cita todas as páginas', () => {
+  for (const f of ['README.md', 'docs/GUIA-DE-USO.md', 'src/index.html']) {
+    const t = readFileSync(join(RAIZ, ...f.split('/')), 'utf8');
+    assert.doesNotMatch(t, /avisa em quais páginas há endereço|em quais\s+páginas há endereço/, f + ' promete todas as páginas');
+  }
+});
+
+test('04 (texto): "Apagar tudo" não promete tirar do computador o que o navegador pode manter', () => {
+  for (const f of ['README.md', 'docs/GUIA-DE-USO.md', 'src/index.html', 'src/app.js']) {
+    const t = readFileSync(join(RAIZ, ...f.split('/')), 'utf8');
+    assert.doesNotMatch(t, /tira deste computador as escolhas|Apaga deste computador as escolhas|Apagado deste computador/, f);
+  }
 });

@@ -4,7 +4,8 @@
 <h1 align="center">Tarja Livre <img src="docs/img/bandeira-brasil.svg" alt="Brasil" title="Feito no Brasil" width="20" height="14"></h1>
 
 <p align="center"><b>Tarjar dados pessoais em PDF de um jeito que a tarja não sai, para quem precisa compartilhar documentos.</b><br>
-Sugere CPF, e-mail, telefone e nomes da sua lista, e refaz cada página como imagem. Livre, gratuito e sem internet.</p>
+Você marca o que cobrir, e o programa refaz cada página como imagem. Uma busca ajuda a achar CPF, telefone e
+nomes da sua lista e avisa onde há e-mail, mas não substitui olhar cada página. Livre, gratuito e sem internet.</p>
 
 <p align="center">
   <a href="https://github.com/HeraldoAntunes/tarja-livre/releases/latest"><img src="https://img.shields.io/github/v/release/HeraldoAntunes/tarja-livre?label=vers%C3%A3o" alt="Versão"></a>
@@ -47,14 +48,13 @@ as tarjas, então o texto coberto deixa de existir no arquivo novo. O documento 
 
 ## Qual arquivo baixar
 
-Os arquivos abaixo são os da versão mais nova (versão 1.2.4), na [página de versões](https://github.com/HeraldoAntunes/tarja-livre/releases/latest).
+Os arquivos abaixo são os da versão mais nova (versão 1.2.5), na [página de versões](https://github.com/HeraldoAntunes/tarja-livre/releases/latest).
 
 | Para quê | Baixar |
 |---|---|
-| **Windows: janela própria, se instala sozinho, já com OCR** | [**Instalar-TarjaLivre-1.2.4.zip**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/Instalar-TarjaLivre-1.2.4.zip) (cerca de 5 MB; extraia e abra o `.exe`) |
-| Usar em qualquer sistema, sem instalar nada: abre no navegador | [**TarjaLivre-1.2.4.html**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/TarjaLivre-1.2.4.html) (cerca de 2 MB) |
-| Também ler PDF digitalizado (OCR, sem internet) | [TarjaLivre-OCR-1.2.4.html](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/TarjaLivre-OCR-1.2.4.html) (cerca de 8 MB) |
-| Atalho com o ícone do Tarja para o arquivo HTML (o .exe cria o dele ao instalar) | [Criar-atalho-TarjaLivre.cmd](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.4/Criar-atalho-TarjaLivre.cmd) (opcional; veja abaixo) |
+| **Windows: janela própria, se instala sozinho, já com OCR** | [**Instalar-TarjaLivre-1.2.5.zip**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.5/Instalar-TarjaLivre-1.2.5.zip) (cerca de 5 MB; extraia e abra o `.exe`) |
+| Usar em qualquer sistema, sem instalar nada: abre no navegador | [**TarjaLivre-1.2.5.html**](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.5/TarjaLivre-1.2.5.html) (cerca de 2 MB) |
+| Também ler PDF digitalizado (OCR, sem internet) | [TarjaLivre-OCR-1.2.5.html](https://github.com/HeraldoAntunes/tarja-livre/releases/download/v1.2.5/TarjaLivre-OCR-1.2.5.html) (cerca de 8 MB) |
 | Conferir se o arquivo é legítimo | `SHA256SUMS.txt`, na mesma [página da versão](https://github.com/HeraldoAntunes/tarja-livre/releases/latest) |
 
 A versão HTML é um arquivo só: baixe, abra com dois cliques e pronto. Dá para levar num pendrive ou guardar na rede da escola.
@@ -67,10 +67,9 @@ Windows também pode avisar que o programa é de editor desconhecido, porque ele
 **Mais informações** e em **Executar assim mesmo**. Ele usa o Microsoft Edge WebView2, que já vem no Windows 11 e no
 Windows 10 atualizado; se faltar, o próprio programa avisa.
 
-**Ícone na barra de tarefas para o HTML (Windows, opcional):** ponha o `Criar-atalho-TarjaLivre.cmd` na mesma pasta do Tarja e
-dê dois cliques. Ele cria o atalho **Tarja Livre** na Área de Trabalho e no menu Iniciar. Clique nele com o botão
-direito, depois em **Mostrar mais opções** e em **Fixar na barra de tarefas**. O Windows pode pedir confirmação
-antes de rodar o arquivo. Se mudar o Tarja de pasta, rode de novo na pasta nova.
+**Ícone próprio na barra de tarefas (Windows):** use o `.exe`, que cria o atalho com o ícone do Tarja ao instalar. O
+`Criar-atalho-TarjaLivre.cmd` das versões até a 1.2.4 saiu a partir da 1.2.5: o Microsoft Defender passou a acusá-lo
+por engano.
 Versões anteriores ficam na [página de versões](https://github.com/HeraldoAntunes/tarja-livre/releases).
 
 - **Grátis e livre:** licença [MIT](LICENSE). Use, copie e distribua à vontade, inclusive em escolas e órgãos públicos.
@@ -90,14 +89,20 @@ Versões anteriores ficam na [página de versões](https://github.com/HeraldoAnt
    `TarjaLivre-x.y.z.html` (Microsoft Edge, Google Chrome ou Mozilla Firefox atualizados).
 2. Clique em **Abrir PDF** ou no cartão do meio, ou arraste o arquivo para a janela. Pode abrir vários de uma vez:
    cada um ganha uma aba. A ferramenta **Mão** vem escolhida: com ela você anda pela página sem tarjar nada.
-3. Tarje com a **Tarja** (arraste um retângulo), com o **Texto** (arraste do começo ao fim do trecho, como quem
-   seleciona texto), com a **Caneta** ou com **Página inteira**.
-4. **Procurar dados pessoais**, no topo do painel da direita (ou **Procurar em todos os arquivos**), sugere CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH,
-   e-mail, telefone e CEP. Nomes e endereços entram pela lista **Nomes e outros termos**. Clique numa sugestão (na
-   lista ou na página) para ver onde ela está e aceite as certas no botão que aparece junto dela.
+3. **Marque você o que cobrir.** É o caminho recomendado: leia a página e tarje com a **Tarja** (arraste um
+   retângulo), com o **Texto** (arraste do começo ao fim do trecho, como quem seleciona texto), com a **Caneta** ou
+   com **Página inteira**.
+4. Se quiser ajuda para achar dados, use **Procurar dados pessoais**, no painel da direita (ou **Procurar em todos os
+   arquivos**). A busca aponta CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH, telefone e CEP, e os nomes e
+   endereços que você puser na lista **Nomes e outros termos**. O **e-mail** ela não tarja: só avisa as páginas em que
+   achou endereço, para você tarjar à mão (ela pode não achar todos: confira cada página). **Use com cautela:** a busca pode errar e deixar dados
+   passarem. Dê prioridade à tarja feita por você e, em documentos importantes (processos, dados sensíveis, documentos
+   oficiais), faça a tarja à mão e confira página por página. Se usar a busca, abra cada sugestão, veja na página se está certa e aceite uma por uma.
 5. Se quiser, ponha o **carimbo** ("Tarjado com o Tarja Livre", com a data e o SHA-256 do original) e um texto dentro das tarjas, como
    "dado pessoal omitido".
-6. Passe por todas as páginas, marque **Revisei todas as páginas** e clique em **Salvar PDF tarjado**. Antes de
+6. Confira cada página inteira e confirme com **Conferi esta página** (ou a tecla C): a conferência página por página é
+   obrigatória antes de salvar, porque a busca automática é só uma ajuda e pode deixar passar dados. Depois marque
+   **Revisei todas as páginas** e clique em **Salvar PDF tarjado**. Antes de
    terminar, o programa lê de novo o PDF gerado e só salva se não sobrar nenhum caractere de texto nas páginas.
 7. O arquivo sai como `documento-tarjado.pdf` (nome neutro; na caixa **Salvar como** dá para trocar), com uma folha de
    conferência no fim (opcional). Abra e confira antes de
@@ -106,16 +111,18 @@ Versões anteriores ficam na [página de versões](https://github.com/HeraldoAnt
 Passo a passo com detalhes no [Guia de uso](docs/GUIA-DE-USO.md).
 
 Para conferir se o arquivo baixado é legítimo, compare o SHA-256 (uma impressão digital do arquivo, que muda se um
-só byte mudar) com o `SHA256SUMS.txt` da mesma página (troque
-`x.y.z` pela versão que baixou):
+só byte mudar) com a linha dele no `SHA256SUMS.txt` da mesma página da versão. Vale para cada arquivo que você baixou,
+inclusive o `Instalar-TarjaLivre-x.y.z.zip` (confira o zip antes de extrair). Compare todos os dígitos; se algum for
+diferente, não abra o arquivo e baixe de novo da página da versão (troque `x.y.z` pela versão que baixou):
 ```cmd
 certutil -hashfile TarjaLivre-x.y.z.html SHA256
+certutil -hashfile Instalar-TarjaLivre-x.y.z.zip SHA256
 ```
 
 ## Como é
-| Sugestões de CPF, RG, e-mail, telefone e CEP | Tarjado, com o carimbo, em três arquivos abertos |
+| Sugestões de CPF, RG, telefone e CEP, e o aviso da página com e-mail | Tarjado, com o carimbo, em três arquivos abertos |
 |---|---|
-| ![Declaração de exemplo com as sugestões em laranja sobre CPF, RG, e-mail, telefone e CEP](docs/img/sugestoes.png) | ![A mesma declaração com as tarjas pretas, a assinatura coberta e o carimbo](docs/img/tarjado.png) |
+| ![Declaração de exemplo com as sugestões em laranja sobre CPF, RG, telefone, CEP e o nome da lista, e o aviso de e-mail no painel](docs/img/sugestoes.png) | ![A mesma declaração com as tarjas pretas, a assinatura coberta e o carimbo](docs/img/tarjado.png) |
 
 **O PDF salvo:** cada página é uma imagem, sem o texto que estava embaixo das tarjas.
 
@@ -126,12 +133,12 @@ Todos os documentos das imagens são de exemplo, com dados fictícios.
 ## Recursos
 - **Tarja que não sai:** cada página é refeita como imagem (PNG nítido ou JPEG menor), no tamanho original. Texto,
   comentários, campos de formulário, metadados e JavaScript do original não passam para o arquivo salvo.
-- **Sugestão de tarjas:** CPF e CNPJ (com dígito verificador, para errar menos), RG, PIS/NIS, título de eleitor, CNH,
-  número de processo (NUP), e-mail, telefone e CEP, também em texto girado, com letras espaçadas e dentro de campos de
-  formulário.
+- **Busca de apoio** (não substitui a sua leitura): CPF e CNPJ (com dígito verificador, para errar menos), RG, PIS/NIS, título de eleitor, CNH,
+  número de processo (NUP), telefone e CEP, também em texto girado, com letras espaçadas e dentro de campos de
+  formulário. O e-mail não é tarjado pela busca: ela avisa as páginas em que achou endereço (pode não achar todos), e você tarja à mão.
 - **Lista de nomes e outros termos** (nome do aluno, do servidor, da rua): digitada, colada ou importada de .txt, com
-  "só palavra inteira" e "ignorar maiúsculas e acentos". A lista é dado pessoal: some ao fechar, a não ser que você
-  peça para guardar.
+  "só palavra inteira" e "ignorar maiúsculas e acentos". A lista é dado pessoal: some ao fechar, a não ser que,
+  no `.exe`, você peça para guardar. A versão HTML não guarda a lista.
 - **Revisão em lista** das sugestões, com marcar e desmarcar antes de aceitar.
 - **PDF digitalizado:** a versão com OCR lê as páginas que são só imagem, no próprio computador, sem internet; cada
   sugestão lida pelo OCR sai com "confira", porque o OCR pode errar ou não ler tudo.
@@ -143,7 +150,8 @@ Todos os documentos das imagens são de exemplo, com dados fictícios.
 - **SHA-256** do original e do PDF salvo, para conferir de onde veio cada arquivo.
 - **Folha de conferência** no fim do PDF: data, tarjas por página, tipos procurados, quantos termos da lista e quantas
   páginas lidas por OCR, sem mostrar nada do que foi coberto, e o resultado da conferência automática (0 caracteres).
-- **Conferência obrigatória:** "Revisei todas as páginas" só libera depois de ver cada página.
+- **Conferência obrigatória, página por página:** cada página é confirmada com "Conferi esta página" antes de salvar;
+  a folha de conferência registra isso. A busca automática é uma ajuda declarada: pode deixar passar dados.
 
 ## Sistemas
 
@@ -159,7 +167,7 @@ por cima: o texto coberto não está no arquivo. Os testes automáticos conferem
 **Por que o PDF salvo não deixa selecionar o texto?** Pelo mesmo motivo: cada página virou imagem. É o preço de a
 tarja não sair.
 
-**A procura acha todos os dados pessoais?** Não. Ela acha os números e e-mails dos tipos marcados e os nomes e
+**A procura acha todos os dados pessoais?** Não. Ela acha os números dos tipos marcados, avisa as páginas com e-mail e os nomes e
 endereços que você puser na lista; não adivinha nomes que não estão nela. PDF digitalizado (só imagem) só é lido pela
 versão com OCR, e o OCR pode errar letras. **Sem OCR, o programa não lê dado que só existe em imagem ou desenho**
 (um carimbo, uma assinatura, texto convertido em curvas ou em blocos). Página com tabela, linha ou desenho sempre pede conferência, porque o programa não distingue um desenho inofensivo de um dado desenhado. A página com imagem ou desenho ganha o aviso
@@ -169,6 +177,10 @@ de letras da fonte quebrado (o texto copiado sai como lixo) também pede confer�
 
 **Qual das duas versões baixar?** A normal (cerca de 2 MB) serve para PDF gerado no computador, que já tem texto. A
 com OCR (cerca de 8 MB) também lê PDF digitalizado. As duas funcionam sem internet.
+
+**Posso salvar muitos PDFs grandes de uma vez?** Cada arquivo é conferido e salvo por conta própria. O Tarja mostra o
+andamento da página e uma estimativa do arquivo que está salvando, mas não estima o tempo do conjunto nem tem botão para
+cancelar a procura ou o salvamento no meio. Com arquivos grandes, abra poucos de cada vez.
 
 ## Privacidade
 
@@ -185,18 +197,31 @@ O botão **Ver se há versão nova**, na janela **Ajuda e Sobre**, só abre a p�
 Quem acessa a internet nessa hora é o navegador, não o Tarja.
 
 O navegador guarda neste computador só as suas escolhas: os tipos de dado marcados, o **Formato das páginas**, a
-**Folha de conferência no fim** e os avisos. A lista de nomes e termos só fica guardada se você marcar **Guardar a
-lista neste computador**, e o programa pergunta antes: quem usar o mesmo usuário do Windows depois vai ver a lista.
-Desmarcar apaga.
+**Folha de conferência no fim** e os avisos. A versão HTML não guarda a lista de nomes e termos. No `.exe`, ela só
+fica guardada se você marcar **Guardar a lista neste computador**, e o programa pergunta antes: quem usar o mesmo
+usuário do Windows depois vai ver a lista. Quem guardou a lista numa versão HTML anterior vê uma explicação ao abrir a
+nova, com o botão **Apagar a lista guardada**.
 
 Para não perder trabalho numa queda (falta de energia, programa fechado de repente), o Tarja guarda neste computador
-o **andamento**: só o lugar das tarjas e dos traços e as páginas já vistas, ligados ao SHA-256 do PDF. Não guarda o
-PDF, o nome dele nem o texto coberto. Ao abrir o mesmo PDF de novo, ele oferece **Recuperar** ou **Descartar**. O
-andamento some ao salvar, ao fechar o arquivo, ao descartar e depois de 7 dias. Dá para desligar em **Ajustes**, na
+o **andamento**: só o lugar das tarjas e dos traços, as páginas já vistas, os tipos de dado procurados (com
+quantas sugestões deram e o que foi feito delas, nunca os termos da lista) e os números das páginas com aviso de e-mail, ligados ao SHA-256 do
+PDF. Não guarda o PDF, o nome dele nem o texto coberto. Ao abrir o mesmo PDF de novo, ele oferece **Recuperar** ou
+**Descartar**. O andamento some ao salvar pelo **Salvar como**, ao descartar e depois de 7 dias. No download comum
+(quando o navegador não abre a caixa "Salvar como") e ao fechar o arquivo, ele continua guardado, porque o programa não
+tem como saber se o PDF chegou à pasta: para apagar, use **Descartar** ao reabrir ou **Apagar tudo** em **Ajustes**. Dá para desligar em **Ajustes**, na
 janela **Ajuda e Sobre**; desligar apaga.
 
 **Computador dividido** (sala dos professores, laboratório): não guarde a lista e, ao terminar, use **Apagar tudo o
-que o Tarja Livre guardou**, em **Ajustes**. Isso tira deste computador as escolhas, a lista guardada e o andamento.
+que o Tarja Livre guardou**, em **Ajustes**. Isso apaga as escolhas, a lista guardada e o andamento.
+- **No `.exe`**, ao fechar, o programa apaga também a pasta de arquivos internos onde isso ficava
+  (`%LOCALAPPDATA%\br.tarjalivre.app\EBWebView`, só do Tarja). Se ele cair antes, apaga na próxima vez que for aberto.
+  Até fechar, nada mais é guardado: salve o PDF antes. Com outra janela do Tarja aberta, a pasta sai quando a última
+  fechar.
+- **Na versão HTML**, o navegador pode manter restos do andamento e das escolhas (e da lista, se uma versão anterior a
+  guardou) nos arquivos internos dele até se limpar sozinho. A página não tem como apagar esses arquivos.
+
+Apagar um arquivo não é limpar o disco: um programa de recuperação de arquivos ainda pode achar parte do que foi
+apagado. Por isso, em computador dividido, o mais seguro é não guardar a lista.
 
 **Ao instalar**, o `.exe` grava só na sua conta do Windows (`%LOCALAPPDATA%` é a pasta AppData\Local dentro da sua
 pasta de usuário, onde ficam programas e dados da sua conta): o programa em `%LOCALAPPDATA%\Programs\Tarja Livre`, o

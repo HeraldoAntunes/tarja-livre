@@ -19,7 +19,8 @@ const LINHAS = [
   ['Declaração de exemplo (página digitalizada)', '', ''],
   ['Nome: ', 'Fulano de Teste', ''],
   ['CPF: ', '831.975.872-60', ''],
-  ['E-mail: ', 'fulano.teste@exemplo.test', ''],
+  // o e-mail não é dado da máscara desde a 1.2.5: a busca não o tarja, só avisa a página (decisão do professor)
+  ['E-mail: fulano.teste@exemplo.test', '', ''],
   ['Telefone: ', '(00) 91234-5678', ' (recado)'],
 ];
 
@@ -50,7 +51,9 @@ try {
   await clicar('btProcurar');
   await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'OCR e procura', 180000);
   const resumo = await texto('resumoAchados');
-  for (const t of ['CPF 1', 'E-mail 1', 'Telefone 1', 'Termo da lista 1']) assert.ok(resumo.includes(t), t + ' em ' + resumo);
+  for (const t of ['CPF 1', 'Telefone 1', 'Termo da lista 1']) assert.ok(resumo.includes(t), t + ' em ' + resumo);
+  assert.ok(!resumo.includes('E-mail'), 'e-mail fora das sugestões: ' + resumo);
+  assert.equal(await texto('avisoEmail'), 'Há endereço de e-mail na página 1: tarje à mão.', 'o OCR acha o e-mail e só avisa');
   await nav.captura('1-ocr-sugestoes.png');
   // toda sugestão do OCR da página digitalizada sai com "confira" (revisão da gestão na 1.2.3-rc.7, A3)
   const notas = await js(`[...document.querySelectorAll('.sugestao .onde')].map((e) => e.textContent)`);
@@ -61,7 +64,7 @@ try {
   assert.match(await texto('dicaRevisei'), /páginas? com aviso/);
   await nav.conferirSugestoes();
 
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await js(`document.querySelector('.mini-pag').click()`);
   await ate(`document.getElementById('infoVistas').textContent === '1 de 1'`, 'página vista');
   await clicar('revisei');
@@ -90,7 +93,7 @@ try {
   assert.deepEqual(await js('window.__csp'), [], 'nenhuma violação da política de segurança');
   assert.deepEqual(erros, [], 'console sem erro nem aviso');
   ok = true;
-  console.log('OCR: tudo certo (página digitalizada lida, CPF, e-mail, telefone e nome sugeridos, cobertura pixel a pixel, sem rede)');
+  console.log('OCR: tudo certo (página digitalizada lida, CPF, telefone e nome sugeridos, e-mail no aviso, cobertura pixel a pixel, sem rede)');
   console.log('capturas em ' + CAPTURAS);
 } catch (e) {
   console.error('OCR FALHOU:', e.message);

@@ -16,7 +16,7 @@ add('TL-X01','seguranca/exportacao','Exportação elimina JavaScript, anexos, li
  const h=setup();const input=await activeContent();artifact('TL-X01-input.pdf',input);const d=await openBytes(h,input,'SECRET_FILENAME_914.pdf');
  const pre={attachments:Object.keys(await d.pdf.getAttachments()||{}),js:await d.pdf.getJSActions(),metadata:(await d.pdf.getMetadata()).info,annotations:(await(await d.pdf.getPage(1)).getAnnotations()).map(a=>a.subtype)};
  assert.ok(pre.attachments.length>0);assert.ok(pre.js);assert.ok(pre.annotations.includes('Widget'));assert.ok(pre.annotations.includes('Link'));assert.equal(pre.metadata.Author,'SECRET_AUTHOR_914');
- await h.run("procurarEm(doc,['email'],()=>{})");assert.ok(h.run('doc.paginas[0].sugestoes.length')>0);h.run('aceitarTodas()');
+ await h.run("procurarEm(doc,['cpf'],()=>{})");assert.ok(h.run('doc.paginas[0].sugestoes.length')>0);h.run('aceitarMarcadas()');
  const bytes=await save(h);assert.ok(bytes);artifact('TL-X01-export.pdf',bytes);
  const parsed=await pdfjs.getDocument({data:bytes.slice()}).promise;const post={attachments:await parsed.getAttachments(),js:await parsed.getJSActions(),metadata:(await parsed.getMetadata()).info,annotations:await(await parsed.getPage(1)).getAnnotations(),text:(await(await parsed.getPage(1)).getTextContent()).items.map(x=>x.str).join('')};
  const structure=await PDFDocument.load(bytes);post.catalog=structure.catalog.keys().map(String);
@@ -33,7 +33,7 @@ add('TL-X02','geometria/pdf','Tarjas em CropBox deslocado com /Rotate 0/90/180/2
  // adaptação da equipe (1.2.3-rc.7): os retângulos vermelhos e azuis são desenho, então as sugestões saem com "confira" e só
  // entram no Aceitar todas depois de abertas, como a pessoa faria na lista
  assert.deepEqual(Array.from(h.run('doc.paginas.map(p=>p.sugestoes[0].revisar)')),['desenho','desenho','desenho','desenho']);
- h.run('doc.paginas.forEach(p=>p.sugestoes.forEach(s=>{s.conferida=true}))');h.run('aceitarTodas()');const bytes=await save(h);assert.ok(bytes);artifact('TL-X02-export.pdf',bytes);
+ h.run('doc.paginas.forEach(p=>p.sugestoes.forEach(s=>{s.conferida=true}))');h.run('aceitarMarcadas()');const bytes=await save(h);assert.ok(bytes);artifact('TL-X02-export.pdf',bytes);
  const parsed=await pdfjs.getDocument({data:bytes.slice()}).promise,checks=[];
  for(let i=1;i<=4;i++){
   const a=before[i-1],b=await render(parsed,i);assert.equal(b.width,a.width);assert.equal(b.height,a.height);
@@ -120,7 +120,7 @@ add('TL-X10','seguranca/salvar-contexto','Importação já pendente não pode tr
  'exportacao_PDF_real + SaveFilePicker Promise controlada + DOM simulado',async()=>{
  const h=setup();const inputA=await simple({label:'DOCUMENT A'}),bDoc=await PDFDocument.load(await simple({label:'DOCUMENT B'}));
  bDoc.getPage(0).drawRectangle({x:100,y:70,width:40,height:40,color:rgb(1,0,0)});const inputB=await bDoc.save();artifact('TL-X10-A-input.pdf',inputA);artifact('TL-X10-B-input.pdf',inputB);
- const a=await openBytes(h,inputA,'A.pdf');h.run('cobrirPagina()');h.el('revisei').checked=true;
+ const a=await openBytes(h,inputA,'A.pdf');h.run('cobrirPagina()');h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');
  let releaseRead;h.s.__incoming={name:'B.pdf',arrayBuffer:()=>new Promise(r=>releaseRead=r)};
  const opening=h.run('abrirArquivos([__incoming])');
  let releasePicker;const writes=[];h.s.showSaveFilePicker=()=>new Promise(r=>releasePicker=r);const pending=h.run('salvar()');
@@ -134,7 +134,7 @@ add('TL-X10','seguranca/salvar-contexto','Importação já pendente não pode tr
 add('TL-X11','usabilidade/acoes-repetidas','Reentrada direta de salvar durante picker deve ter exclusão de operação',
  'Enquanto existe salvar pendente, segunda invocação direta deve ser rejeitada; exclusão da função JS, não afirmação de dois cliques alcançáveis em diálogo nativo.',
  'exportacao_PDF_real + reentrada programatica + picker simulado (nao prova alcance UI)',async()=>{
- const h=setup();await openBytes(h,await simple());h.run('cobrirPagina()');h.el('revisei').checked=true;const waiters=[],writes=[];
+ const h=setup();await openBytes(h,await simple());h.run('cobrirPagina()');h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');const waiters=[],writes=[];
  h.s.showSaveFilePicker=()=>new Promise(r=>waiters.push(r));const first=h.run('salvar()'),second=h.run('salvar()');const pickerCalls=waiters.length;
  for(const r of waiters)r({name:'output.pdf',createWritable:async()=>({write:async bytes=>writes.push(new Uint8Array(bytes)),close:async()=>{}})});await Promise.all([first,second]);
  evidence('TL-X11',{pickerCalls,writes:writes.length,alerts:h.s.__alerts});await h.close();assert.equal(pickerCalls,1,'duas invocações da API simulada foram admitidas pela função salvar');assert.equal(writes.length,1);
@@ -152,9 +152,10 @@ add('TL-X13','usabilidade/historico','Aceite multipágina, undo, edição diverg
  'Aceites/counters/sugestões voltam juntos; nova edição invalida o redo; histórico independente por documento após alternar abas.',
  'core_JS_real + DOM simulado',async()=>{
  const h=setup();const a=install(h,{pages:2});for(const p of a.paginas)p.sugestoes=[{tipo:'email',trecho:'synthetic@example.test',caixas:[{x:10,y:10,w:80,h:10}]}];
- h.run('aceitarTodas()');assert.equal(a.aceitas,2);assert.deepEqual(Array.from(a.paginas,p=>p.marcas.length),[1,1]);h.run('desfazer()');assert.equal(a.aceitas,0);assert.deepEqual(Array.from(a.paginas,p=>p.sugestoes.length),[1,1]);
- h.run('cobrirPagina()');assert.equal(h.run('refazer.length'),0);h.run('guardarEstado()');const b=install(h,{hash:'b'.repeat(64)});h.run('cobrirPagina();desfazer()');await activate(h,a);h.run('refazerUltimo()');assert.equal(a.paginas[1].marcas.length,0);assert.equal(a.aceitas,0);await activate(h,b);h.run('refazerUltimo()');
- evidence('TL-X13',{a:clone(a.paginas),b:clone(b.paginas),acceptedA:a.aceitas,acceptedB:b.aceitas});assert.equal(b.paginas[0].marcas.length,1);assert.equal(a.paginas[1].marcas.length,0);await h.close();
+ /* 11ª auditoria (R11-01): o contador doc.aceitas saiu; a conta vem do estado final, as tarjas da busca na página */const aceitas=d=>d.paginas.reduce((n,p)=>n+p.marcas.filter(m=>m.busca).length,0);
+ h.run('aceitarMarcadas()');assert.equal(aceitas(a),2);assert.deepEqual(Array.from(a.paginas,p=>p.marcas.length),[1,1]);h.run('desfazer()');assert.equal(aceitas(a),0);assert.deepEqual(Array.from(a.paginas,p=>p.sugestoes.length),[1,1]);
+ h.run('cobrirPagina()');assert.equal(h.run('refazer.length'),0);h.run('guardarEstado()');const b=install(h,{hash:'b'.repeat(64)});h.run('cobrirPagina();desfazer()');await activate(h,a);h.run('refazerUltimo()');assert.equal(a.paginas[1].marcas.length,0);assert.equal(aceitas(a),0);await activate(h,b);h.run('refazerUltimo()');
+ evidence('TL-X13',{a:clone(a.paginas),b:clone(b.paginas),acceptedA:aceitas(a),acceptedB:aceitas(b)});assert.equal(b.paginas[0].marcas.length,1);assert.equal(a.paginas[1].marcas.length,0);await h.close();
 });
 
 add('TL-X14','exportacao/falhas','Falha de renderização na segunda página não publica PDF parcial e permite retentar',
@@ -194,7 +195,7 @@ add('TL-X17','limites/renderizacao','Escala segura limita área/lado sem perder 
 add('TL-X18','seguranca/analise-incompleta','Falha ao ler anotações não pode terminar como Nada encontrado',
  'Erro em getAnnotations exige aviso de procura incompleta e nunca resultado negativo confiável; controle positivo mostra dado sensível em formulário.',
  'importacao_PDF_real + falha controlada em getAnnotations + DOM simulado',async()=>{
- const h=setup(),d=await openBytes(h,await activeContent());h.el('tipos').querySelectorAll=()=>[{value:'email'}];await h.run('procurarArquivos(docs.slice())');const positive=d.paginas[0].sugestoes.length;assert.ok(positive>0);d.paginas[0].sugestoes=[];
+ const h=setup(),d=await openBytes(h,await activeContent());h.el('tipos').querySelectorAll=()=>[{value:'cpf'}];await h.run('procurarArquivos(docs.slice())');const positive=d.paginas[0].sugestoes.length;assert.ok(positive>0);d.paginas[0].sugestoes=[];
  const original=d.pdf.getPage.bind(d.pdf);d.pdf.getPage=async n=>new Proxy(await original(n),{get(t,k){if(k==='getAnnotations')return async()=>{throw Error('synthetic annotation parse failure')};const v=t[k];return typeof v==='function'?v.bind(t):v}});
  await h.run('procurarArquivos(docs.slice())');const alert=h.s.__alerts.at(-1);evidence('TL-X18',{positiveSuggestions:positive,afterFailure:d.paginas[0].sugestoes.length,alert,warnings:h.warnings});await h.close();assert.doesNotMatch(alert,/Nada encontrado/,'falha parcial das anotações virou mensagem de nenhum achado');assert.match(alert,/não terminou|incomplet|falha|erro/i);
 });

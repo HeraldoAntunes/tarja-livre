@@ -38,9 +38,10 @@ def gerar(pasta: Path) -> None:
     d.save(pasta / "acento.pdf")
     d = fitz.open()
     p = d.new_page(width=595, height=842)
-    for i, e in enumerate(["ana@exemplo.test", "bia@exemplo.test", "caio@exemplo.test"]):
-        p.insert_text((60, 100 + 40 * i), "Contato: " + e, fontsize=12)
-    d.save(pasta / "emails.pdf")
+    # o 05 com telefones: o e-mail não vira sugestão desde a 1.2.5 (decisão do professor de 16/12/2026)
+    for i, t in enumerate(["(00) 91234-5678", "(00) 98765-4321", "(00) 93456-7890"]):
+        p.insert_text((60, 100 + 40 * i), "Telefone: " + t, fontsize=12)
+    d.save(pasta / "contatos.pdf")
 
 
 def par(arq: str, a: int, b: int) -> dict:
@@ -77,10 +78,6 @@ def pasta(p: Path) -> int:
               and r["claro"][1][1] < 40 < 120 < r["claro"][1][0])
         print(f"01 {nome}: {'passou' if ok else 'FALHOU'} {json.dumps(r)}")
         ok or falhas.append(nome)
-    r = acento(str(p / "acento.pdf"), str(p / "acento-saida.pdf"))
-    ok = all(v["caixas"] == 1 and v["max"] < 60 for v in r.values())
-    print(f"02 e-mails com acento e apóstrofo cobertos inteiros: {'passou' if ok else 'FALHOU'} {json.dumps(r, ensure_ascii=False)}")
-    ok or falhas.append("acento")
     return 1 if falhas else 0
 
 

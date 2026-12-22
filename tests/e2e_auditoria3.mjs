@@ -5,18 +5,20 @@
 // PDFs sintéticos, gerados pelo tests/conferir_auditoria3.py (PyMuPDF), que também confere o PDF salvo (outro leitor):
 //   01. duas páginas iguais, tarja em lugar diferente em cada uma: cada página do PDF salvo tem a imagem dela, e a
 //       tarja de cada uma está no lugar certo (na 1.2.3 a segunda repetia a primeira), em PNG e em JPEG;
-//   03. download comum: o aviso diz que o PDF foi enviado para download e as tarjas continuam guardadas;
+//   03. download comum: o aviso diz que o PDF foi enviado para download e as tarjas continuam guardadas, também as
+//       feitas com a oferta de recuperação sem resposta (4ª auditoria);
 //   04. o título da aba não leva o nome do arquivo, e o PDF sai como documento-tarjado.pdf;
 //   12. o carimbo diz "Tarjado com o Tarja Livre", e nada na tela promete conformidade com a LGPD;
-//   02. e-mail com acento e com apóstrofo: pede conferência e, aceito, sai coberto inteiro;
+//   02. e-mail com acento, com apóstrofo e partido: desde a 1.2.5 não vira sugestão, e o aviso diz a página;
 //   05. procurar duas vezes, desmarcar uma sugestão e "Aceitar marcadas": entram só as marcadas.
 // Uso: node tests/e2e_auditoria3.mjs [pasta]   (TARJA_HTML=arquivo.html para rodar contra outro HTML; TARJA_PDFS=pasta sem
 // Python, como na VM, e depois: python tests/conferir_auditoria3.py pasta <pasta>)
-import { writeFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { RAIZ, montar, abrirNavegador } from './navegador.mjs';
+import { conferirAvisoEmail, FIM_DA_PROCURA } from './aviso_email.mjs';
+import { RAIZ, montar, abrirNavegador, emJs } from './navegador.mjs';
 
 const SAIDA = process.argv[2] || join(RAIZ, 'files', 'e2e-auditoria3');
 mkdirSync(SAIDA, { recursive: true });
@@ -27,7 +29,7 @@ const CONFERIR = join(RAIZ, 'tests', 'conferir_auditoria3.py');
 const py = (...a) => JSON.parse(execFileSync('python', ['-X', 'utf8', CONFERIR, ...a]).toString());
 const ENTRADA = process.env.TARJA_PDFS || SAIDA;
 if (!SEM_PYTHON) execFileSync('python', ['-X', 'utf8', CONFERIR, 'gerar', SAIDA]);
-for (const f of ['par.pdf', 'acento.pdf', 'emails.pdf']) if (ENTRADA !== SAIDA) writeFileSync(join(SAIDA, f), readFileSync(join(ENTRADA, f)));
+for (const f of ['par.pdf', 'acento.pdf', 'contatos.pdf']) if (ENTRADA !== SAIDA) writeFileSync(join(SAIDA, f), readFileSync(join(ENTRADA, f)));
 
 const W = 360, H = 480;
 const xCampo = (k) => 49.92 + 15.36 * (k - 1);
@@ -96,9 +98,73 @@ let andamento = 0;
 for (let i = 0; i < 20 && andamento < CASOS.length; i++) { await new Promise((r) => setTimeout(r, 250)); andamento = await n.js(contarAndamento); }
 confere(andamento === CASOS.length, `03: depois do download comum, as tarjas continuam guardadas para recuperar (${andamento} de ${CASOS.length})`);
 
+// 03: o Edge recusa o próximo download. Fechar não pode transformar o envio em uma gravação confirmada.
+if (!process.env.TARJA_EXE) {
+  let cancelado = false;
+  n.aoEvento((e) => { if (e.method === 'Browser.downloadProgress' && e.params.state === 'canceled') cancelado = true; });
+  const downloads = (behavior) => n.cdp('Browser.setDownloadBehavior', { behavior, downloadPath: n.baixados, eventsEnabled: true });
+  await downloads('deny');
+  await n.arrastar(0.2, 0.2, 0.4, 0.3);
+  confere(/houve mudança/.test(await n.texto('rotuloHashSaida')), '03: edição posterior torna o hash anterior desatualizado');
+  await n.clicar('revisei');
+  await n.clicar('btSalvar');
+  await n.ate("!document.body.classList.contains('ocupado')", 'gerar PDF para o download negado', 60000);
+  for (let i = 0; !cancelado && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(cancelado && !readdirSync(n.baixados).length, 'o navegador recusou e não criou uma saída');
+  confere(await n.js("document.querySelector('#abas .ativa .situacao').textContent === 'enviado'"), '03: aba indica enviado');
+  confere(!/PDF salvo/.test(await n.texto('infoConferido')), '03: só foi conferido o PDF gerado');
+  confere(await n.js("!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"), '03: fechar a janela pede confirmação');
+  n.responder(false);
+  await n.clicar('btFechar');
+  const aberta = await n.js("document.querySelectorAll('#abas .aba').length === 3");
+  confere(aberta && /download/i.test(n.perguntas.at(-1) || ''), '03: cancelar o fechamento mantém a aba');
+  n.esquecerRespostas();
+  if (aberta) {
+    n.responder(true);
+    await n.clicar('btFechar');
+  }
+  await n.ate("document.querySelectorAll('#abas .aba').length === 2", 'fechar após o download');
+  const reabrir = async () => {
+    await n.enviarArquivo(CASOS[2].bytes, 'reaberto.pdf');
+    await n.ate("document.getElementById('nomeArquivo').textContent === 'reaberto.pdf' && !document.getElementById('andamento').hidden", 'recuperação após fechar');
+  };
+  const preservado = await n.js(contarAndamento) === 3;
+  confere(preservado, '03: fechar após recusa preserva o andamento');
+  if (preservado) {
+    await reabrir();
+    await n.clicar('btFechar'); // fechar sem responder à oferta também não descarta
+    await reabrir();
+    // 4ª auditoria: duas tarjas novas sem responder à oferta, download recusado, fechar e reabrir: as novas não se
+    // perdem (na rc.2 o andamento ficava só com as de antes)
+    await n.arrastar(0.1, 0.7, 0.3, 0.75);
+    await n.arrastar(0.5, 0.8, 0.7, 0.85);
+    await new Promise((r) => setTimeout(r, 2500));
+    await n.clicar('revisei');
+    await n.clicar('btSalvar');
+    await n.ate("!document.body.classList.contains('ocupado')", 'download negado com a oferta pendente', 60000);
+    n.responder(true);
+    await n.clicar('btFechar');
+    n.esquecerRespostas();
+    await n.ate("document.querySelectorAll('#abas .aba').length === 2", 'fechar com a oferta pendente');
+    await reabrir();
+    confere(/5 marca/.test(await n.texto('andamentoTexto')), `03: a oferta traz as de antes e as novas (${await n.texto('andamentoTexto')})`);
+    await n.clicar('btRecuperar');
+    confere(await marcas() === 5, '03: voltaram as três de antes e as duas feitas com a oferta sem resposta');
+  }
+  await n.clicar('guardarAndamento');
+  await n.ate(contarAndamento + '.then(n => n === 0)', 'desligar a recuperação');
+  await n.arrastar(0.25, 0.35, 0.4, 0.45);
+  await n.clicar('revisei');
+  await n.clicar('btSalvar');
+  await n.ate("!document.body.classList.contains('ocupado')", 'download sem recuperação', 60000);
+  confere(/desligad/.test(await n.texto('aviso')), '03: com a guarda desligada não promete recuperar');
+  await n.clicar('guardarAndamento');
+  await downloads('allow');
+}
+
 // 05: procurar duas vezes, desmarcar uma, aceitar marcadas
-await n.enviarArquivo(readFileSync(join(ENTRADA, 'emails.pdf')), 'emails.pdf');
-await n.ate(`document.getElementById('tela').dataset.pagina === '1' && document.getElementById('nomeArquivo').textContent === 'emails.pdf'`, 'abrir os e-mails', 30000);
+await n.enviarArquivo(readFileSync(join(ENTRADA, 'contatos.pdf')), 'contatos.pdf');
+await n.ate(`document.getElementById('tela').dataset.pagina === '1' && document.getElementById('nomeArquivo').textContent === 'contatos.pdf'`, 'abrir os contatos', 30000);
 await n.js(`window.confirm = () => true`);
 for (let vez = 1; vez <= 2; vez++) {
   await n.clicar('btProcurar');
@@ -110,26 +176,29 @@ await n.clicar('btAceitarMarcadas');
 await n.ate(`!/3 pendente/.test(document.getElementById('resumoAchados').textContent)`, 'aceitar as marcadas', 10000);
 confere(await marcas() === 2, '05: entram só as duas marcadas (vieram ' + await marcas() + ')');
 
-// 02: e-mails com acento e com apóstrofo: sugestões com "confira", e, aceitas, cobrem o endereço inteiro
+// 02: e-mails com acento e com apóstrofo, e endereços partidos: desde a 1.2.5 (decisão do professor de 16/12/2026,
+// depois da 7ª auditoria) nenhum vira sugestão, e o aviso diz a página, para a tarja à mão
 await n.enviarArquivo(readFileSync(join(ENTRADA, 'acento.pdf')), 'acento.pdf');
 await n.ate(`document.getElementById('nomeArquivo').textContent === 'acento.pdf' && document.getElementById('tela').dataset.pagina === '1'`, 'abrir acento.pdf', 30000);
-await n.js(`(() => { const f = document.getElementById('folha'); if (f.checked) f.click(); })()`);
 await n.clicar('btProcurar');
-await n.ate(`/2 pendente/.test(document.getElementById('resumoAchados').textContent) && !document.body.classList.contains('ocupado')`, 'achar os 2 e-mails', 30000);
-confere(await n.js(`document.querySelectorAll('#listaSugestoes .sugestao.revisar').length`) === 2, '02: os dois e-mails pedem conferência');
-await n.conferirSugestoes();
-await n.clicar('btAceitarTodas');
-await n.ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar os e-mails', 10000);
-await n.js(`(() => { const f = document.getElementById('formato'); f.value = 'png'; f.dispatchEvent(new Event('change')); })()`);
-if (!(await n.js(`document.getElementById('revisei').checked`))) await n.clicar('revisei');
-await n.clicar('btSalvar');
-writeFileSync(join(SAIDA, 'acento-saida.pdf'), await n.esperarDownload('acento-tarjado.pdf', 60000));
-if (!SEM_PYTHON) {
-  const r = py('acento', join(SAIDA, 'acento.pdf'), join(SAIDA, 'acento-saida.pdf'));
-  confere(Object.values(r).every((e) => e.caixas === 1 && e.max < 60), '02: os e-mails cobertos inteiros: ' + JSON.stringify(r));
-}
+await n.ate(FIM_DA_PROCURA, 'procurar acento.pdf', 30000);
+falhas.push(...(await conferirAvisoEmail(n, '02 acento', [1])));
+
+const partes = ['campo/arquivo@exemplo.test', 'campo|arquivo@exemplo.test', "campo'", 'arquivo@exemplo.test',
+  'pré-', 'teste@exemplo.test', 'nome@exem', 'plo.test', 'espacado @ exemplo . test', 'email@sub.exemplo.test'.slice(0, -4), 'test'];
+const entrada = await n.js(`(() => {
+  const pdf = new jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+  pdf.setFontSize(16);
+  ${emJs(partes)}.forEach((t, i) => pdf.text(t, 55, 60 + 32 * i));
+  return pdf.output('datauristring').split(',')[1];
+})()`);
+await n.enviarArquivo(Buffer.from(entrada, 'base64'), 'partidos.pdf');
+await n.ate("document.getElementById('nomeArquivo').textContent === 'partidos.pdf' && document.getElementById('tela').dataset.pagina === '1'", 'abrir partidos');
+await n.clicar('btProcurar');
+await n.ate(FIM_DA_PROCURA, 'procurar partidos', 30000);
+falhas.push(...(await conferirAvisoEmail(n, '02 partidos', [1])));
 
 assert.deepEqual(falhas, [], 'achados da auditoria de 15/12');
 assert.deepEqual(n.erros, [], 'console limpo');
 await n.fechar();
-console.log('auditoria de 15/12: tudo certo (01 cada página com a sua tarja em PNG e JPEG, 02 e-mail com acento e apóstrofo, 03 download não apaga o andamento, 04 título e nome neutros, 05 aceitar marcadas depois de procurar de novo, 12 carimbo neutro)');
+console.log('auditoria de 15/12: tudo certo (01 cada página com a sua tarja em PNG e JPEG, 02 e-mail com acento, apóstrofo e partido só no aviso, 03 download não apaga o andamento, 04 título e nome neutros, 05 aceitar marcadas depois de procurar de novo, 12 carimbo neutro)');

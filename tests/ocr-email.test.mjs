@@ -115,3 +115,25 @@ test('lerComOcr marca os pedaços para a procura distinguir OCR de texto digital
   assert.equal(pedacos[0].ocr, true);
   assert.deepEqual(procurar(Array.from(pedacos), ['email']).map(a => a.trecho), ['contato&exemplo.test']);
 });
+
+test('campo e anotação registram cada dado: o e-mail no aviso e o CPF na sugestão, nas duas ordens (8ª auditoria, R8-02)', async () => {
+  const fonte = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const inicio = fonte.indexOf('async function sugestoesDeAnotacoes(');
+  const fim = fonte.indexOf('\n}\n', inicio) + 2;
+  assert.ok(inicio >= 0 && fim > inicio);
+  const sugerir = vm.runInNewContext(fonte.slice(inicio, fim) + '\nsugestoesDeAnotacoes', {
+    procurar, ANOT_ESCONDIDA: 2, ANOT_IMPRIMIR: 4,
+  });
+  const pg = { getAnnotations: async () => [
+    { fieldValue: 'normal@exemplo.test' },
+    { fieldValue: 'normal@exemplo.test 831.975.872-60' },
+    { subtype: 'FreeText', contentsObj: { str: '831.975.872-60 nome @ exemplo . test' } },
+    { fieldValue: '831.975.872-60' },
+  ].map((a) => ({ ...a, annotationFlags: 4, rect: [5, 10, 100, 25] })) };
+  const lista = await sugerir(pg, { convertToViewportRectangle: (r) => r }, ['email', 'cpf']);
+  assert.deepEqual(Array.from(lista, (a) => `${a.tipo}:${a.revisar || ''}`),
+    ['email:', 'email:', 'cpf:campo', 'email:', 'cpf:campo', 'cpf:']);
+  // sem a caixa E-mail, o CPF do campo continua sugerido igual
+  const sem = await sugerir(pg, { convertToViewportRectangle: (r) => r }, ['cpf']);
+  assert.deepEqual(Array.from(sem, (a) => a.tipo), ['cpf', 'cpf', 'cpf']);
+});

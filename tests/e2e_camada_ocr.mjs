@@ -56,7 +56,7 @@ try {
   const lista = await js(`[...document.querySelectorAll('.sugestao .onde')].map((e) => e.textContent)`);
   assert.ok(lista.every((t) => /confira/.test(t)), 'sugestão sem "confira": ' + lista.join('; '));
   await nav.conferirSugestoes();
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await js(`document.querySelectorAll('.mini-pag')[1].click()`);
   await ate(`document.getElementById('infoVistas').textContent === '2 de 2'`, 'páginas vistas');
   await nav.captura('1-tarjas.png');

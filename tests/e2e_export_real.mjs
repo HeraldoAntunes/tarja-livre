@@ -5,9 +5,9 @@
 // (ou dentro do exe, com TARJA_EXE), conferida por OUTRO leitor de PDF (PyMuPDF, tests/conferir_pixels.py). Regressão
 // de privacidade:
 //   1. página de 20.000 pt (por /UserUnit), PDF com senha e PDF de 1.001 páginas são recusados ao abrir;
-//   2. tarja que cobre só 90,5% da sugestão do e-mail não a resolve (na 1.1.0, sumia e "st" ficava à vista);
-//   3. aceita a sugestão, o e-mail fica coberto pixel a pixel e nada do original (texto, metadados, script, anexo,
-//      comentário) passa para o PDF salvo;
+//   2. o e-mail não vira sugestão desde a 1.2.5 (decisão do professor de 16/12/2026): o aviso diz a página;
+//   3. tarjado à mão, como o aviso pede, o e-mail fica coberto pixel a pixel e nada do original (texto, metadados,
+//      script, anexo, comentário) passa para o PDF salvo;
 //   4. página inteira coberta sai preta, em PNG e em JPEG.
 // Uso: node tests/e2e_export_real.mjs [pasta]
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -42,20 +42,17 @@ for (const [arq, re] of [['wide-userunit.pdf', /maior que o Tarja consegue salva
 assert.equal(await n.js(`document.getElementById('btSalvar').disabled`), true, '1: nada aberto para salvar');
 n.erros.length = 0;   // os avisos dos arquivos recusados eram esperados
 
-// 2. tarja parcial (90,5% da largura) sobre o e-mail: a sugestão continua pendente
+// 2. o e-mail só entra no aviso
 await n.enviarArquivo(readFileSync(join(FIX, 'simple.pdf')), 'simple.pdf');
 await n.ate(`document.getElementById('tela').dataset.pagina === '1'`, 'abrir simple.pdf', 30000);
 await n.js(`(() => { const f = document.getElementById('folha'); if (f.checked) f.click(); })()`);
 await n.clicar('btProcurar');
-await n.ate(`/1 pendente/.test(document.getElementById('resumoAchados').textContent)`, 'achar o e-mail', 30000);
-const larg = EMAIL[2] - EMAIL[0];
-await n.arrastar((EMAIL[0] - 6) / W, (EMAIL[1] - 4) / H, (EMAIL[0] - 6 + 0.905 * (larg + 12)) / W, (EMAIL[3] + 4) / H);
-await n.ate(`document.querySelectorAll('.mini-pag')[0].querySelector('.selo')?.textContent === '1'`, 'a tarja parcial entrou');
-assert.match(await resumo(), /1 pendente/, '2: tarja sobre 90,5% do e-mail não resolve a sugestão');
+await n.ate(`document.getElementById('avisoEmail').textContent === 'Há endereço de e-mail na página 1: tarje à mão.'`, 'achar o e-mail', 30000);
+assert.equal(await resumo(), 'Nenhuma sugestão pendente.', '2: o e-mail não vira sugestão');
 
-// 3. aceita a sugestão inteira, salva e confere com o PyMuPDF
-await n.clicar('btAceitarTodas');
-await n.ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar');
+// 3. a tarja à mão sobre o e-mail inteiro, salva e conferida com o PyMuPDF
+await n.arrastar((EMAIL[0] - 6) / W, (EMAIL[1] - 4) / H, (EMAIL[2] + 6) / W, (EMAIL[3] + 4) / H);
+await n.ate(`document.querySelectorAll('.mini-pag')[0].querySelector('.selo')?.textContent === '1'`, 'a tarja à mão entrou');
 await n.clicar('revisei');
 await n.clicar('btSalvar');
 const salvo = await n.esperarDownload('simple-tarjado.pdf', 60000);
@@ -88,4 +85,4 @@ for (const formato of ['png', 'jpeg']) {
 
 assert.deepEqual(n.erros, [], 'console limpo');
 await n.fechar();
-console.log('exportação real: tudo certo (recusas, tarja parcial pendente, e-mail coberto pixel a pixel pelo PyMuPDF, nada do original, página inteira preta em PNG e JPEG)');
+console.log('exportação real: tudo certo (recusas, e-mail no aviso, tarjado à mão e coberto pixel a pixel pelo PyMuPDF, nada do original, página inteira preta em PNG e JPEG)');

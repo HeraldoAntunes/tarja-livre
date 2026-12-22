@@ -7,7 +7,7 @@
 // Uso: npm ci --ignore-scripts --prefix tests/propriedades && node --test tests/propriedades/propriedades.test.js
 import { test } from 'node:test';
 import fc from 'fast-check';
-import { procurar, cpfValido, cnpjValido, juntarTexto, prepararTermos, MAX_TERMOS, MAX_LETRAS_TERMO } from '../../src/achados.js';
+import { procurar, emailsNaVirada, coberta, cpfValido, cnpjValido, juntarTexto, prepararTermos, MAX_TERMOS, MAX_LETRAS_TERMO } from '../../src/achados.js';
 
 const VEZES = { numRuns: 2000 };
 const digito = fc.integer({ min: 0, max: 9 });
@@ -87,5 +87,90 @@ test('prepararTermos: no máximo 500 termos, cada um aparado, de 2 a 200 letras 
     const chaves = lista.map((t) => t.toLocaleLowerCase('pt-BR'));
     return lista.length <= MAX_TERMOS && new Set(chaves).size === lista.length &&
       lista.every((t) => t === t.trim() && t.length >= 2 && t.length <= MAX_LETRAS_TERMO && !/\s{2}|[\r\n;]/.test(t));
+  }), VEZES);
+});
+
+// ---------- e-mail: rede de segurança (5ª auditoria externa) ----------
+// Endereços gerados (só .test), postos na página dos jeitos que deixaram letras à vista na rc.3: começo com letras
+// espaçadas e um vão estreito, três trechos de estilos diferentes colados, o endereço partido na virada da página e
+// dois contatos colados por "/" ou "|". Duas regras: (1) toda letra do endereço fica embaixo de alguma tarja, na
+// página dela; (2) se nenhuma sugestão é o endereço inteiro, toda sugestão que encosta nele pede "confira".
+const H = 16, L = 8;   // altura e largura de cada letra (procurar sem medir conta toda letra igual)
+const trecho = fc.stringMatching(/^[a-z]{2,9}$/);
+const endereco = fc.tuple(fc.array(trecho, { minLength: 1, maxLength: 3 }), trecho)
+  .map(([nome, dom]) => nome.join('.') + '@' + dom + '.test');
+const peca = (str, x, y, w, eol = false) => ({ str, x, y, w, h: H, eol, ang: 0 });
+// pedaços de uma linha a partir de partes [texto, espaçado?] e dos vãos estreitos entre elas
+function linhaDePartes(partes, vaos, y, x0 = 40) {
+  const ps = [];
+  let x = x0;
+  partes.forEach(([s, espacado], i) => {
+    const str = espacado ? [...s].join(' ') : s;
+    const w = s.length * (espacado ? L + 2 : L);
+    ps.push(peca(str, x, y, w));
+    x += w;
+    if (i < partes.length - 1) { ps.push(peca(' ', x, y, vaos[i])); x += vaos[i]; }
+  });
+  return ps;
+}
+// a caixa de cada letra (sem os espaços de um pedaço espaçado), um pouco para dentro
+function letras(ps) {
+  return ps.flatMap((p) => [...p.str].flatMap((c, k) => (/\s/.test(c) ? [] : [{
+    x: p.x + p.w * (k + 0.15) / p.str.length, y: p.y - 0.7 * H, w: p.w * 0.7 / p.str.length, h: 0.6 * H }])));
+}
+const corte = (s) => fc.integer({ min: 1, max: s.length - 1 });
+const vao = fc.double({ min: 0.3, max: 3.2, noNaN: true });
+
+function confereRegras(paginas, enderecos) {
+  // paginas: [{ ps (só o endereço), achados }]
+  for (const { ps, achados } of paginas) {
+    const tarjas = achados.flatMap((a) => a.caixas);
+    if (!letras(ps).every((k) => coberta(k, tarjas))) return false;
+  }
+  const todos = paginas.flatMap((p) => p.achados);
+  const inteiro = todos.some((a) => enderecos.every((e) => a.trecho.replace(/\s/g, '').includes(e)));
+  return inteiro || todos.every((a) => a.revisar);
+}
+
+test('e-mail com o começo em letras espaçadas e vão estreito: coberto inteiro', () => {
+  fc.assert(fc.property(endereco.chain((e) => fc.tuple(fc.constant(e), corte(e), vao)), ([e, c, v]) => {
+    const ps = linhaDePartes([[e.slice(0, c), true], [e.slice(c), false]], [v], 100);
+    return confereRegras([{ ps, achados: procurar(ps, ['email']) }], [e]);
+  }), VEZES);
+});
+
+test('e-mail em três trechos colados (troca de estilo): coberto inteiro', () => {
+  fc.assert(fc.property(endereco.filter((e) => e.length >= 6).chain((e) => fc.tuple(fc.constant(e),
+    fc.uniqueArray(fc.integer({ min: 1, max: e.length - 1 }), { minLength: 2, maxLength: 2 }), vao, vao, fc.boolean())),
+  ([e, cortes, v1, v2, esp]) => {
+    const [c1, c2] = cortes.sort((a, b) => a - b);
+    const ps = linhaDePartes([[e.slice(0, c1), esp], [e.slice(c1, c2), false], [e.slice(c2), false]], [v1, v2], 100);
+    return confereRegras([{ ps, achados: procurar(ps, ['email']) }], [e]);
+  }), VEZES);
+});
+
+test('e-mail partido na virada da página: coberto nas duas páginas', () => {
+  fc.assert(fc.property(endereco.chain((e) => fc.tuple(fc.constant(e), corte(e))), ([e, c]) => {
+    const antes = [peca('Escreva', 40, 700, 56), peca(' ', 96, 700, 9), peca('para', 105, 700, 32)];
+    const fimA = peca(e.slice(0, c), 146, 700, c * L, true);
+    const inicioB = peca(e.slice(c), 40, 60, (e.length - c) * L);
+    const pa = [...antes, fimA], pb = [inicioB, peca(' e aguarde.', 40 + (e.length - c) * L, 60, 88)];
+    const v = emailsNaVirada(pa, pb);
+    // como no programa: a sugestão da página que a da virada já cobre sai, e a da virada entra
+    const junta = (proprios, lado) => {
+      const tarjas = lado.flatMap((a) => a.caixas);
+      return [...proprios.filter((a) => !lado.length || !a.caixas.every((k) => coberta(k, tarjas))), ...lado];
+    };
+    return confereRegras([{ ps: [fimA], achados: junta(procurar(pa, ['email']), v.a) },
+      { ps: [inicioB], achados: junta(procurar(pb, ['email']), v.b) }], [e]);
+  }), VEZES);
+});
+
+test('dois contatos colados por "/" ou "|": nada entre os dois fica sem tarja', () => {
+  fc.assert(fc.property(endereco, endereco, fc.constantFrom('/', '|'), (a, b, sep) => {
+    const s = a + sep + b;
+    const ps = [peca(s, 40, 100, s.length * L)];
+    const achados = procurar(ps, ['email']);
+    return confereRegras([{ ps, achados }], [a, b]);
   }), VEZES);
 });

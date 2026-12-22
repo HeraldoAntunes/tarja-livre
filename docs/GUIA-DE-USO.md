@@ -43,27 +43,37 @@ mesmo programa:
 
 Use as miniaturas da esquerda, os botões ‹ › ou as setas do teclado para trocar de página.
 
-## 3. Sugerir tarjas
+## 3. Ajuda para achar dados (opcional)
+
+O caminho recomendado é o da seção anterior: você lê a página e marca o que cobrir. A busca abaixo é só uma ajuda
+para achar candidatos: use com cautela, porque ela pode errar e deixar dados passarem, e não dispensa olhar cada
+página. Em documentos importantes (processos, dados sensíveis, documentos oficiais), faça a tarja à mão e confira
+página por página.
 
 1. Marque os tipos de dado: CPF, CNPJ, RG, PIS/NIS, título de eleitor, CNH, e-mail, telefone, CEP e, se quiser,
-   número de processo (vem desmarcado).
+   número de processo (vem desmarcado). O e-mail não vira sugestão: a procura só avisa, embaixo do resumo, as páginas
+   em que achou endereço ("Há endereço de e-mail nas páginas 1, 3: tarje à mão"), e você tarja cada um com a Tarja. O
+   aviso pode não citar todas as páginas com e-mail (um endereço partido, numa tabela ou num campo de formulário): confira
+   cada página.
 2. **Nomes e outros termos:** escreva um por linha (nome do aluno, do servidor, da rua), cole uma lista ou use
    **Importar .txt**. "Só palavra inteira" evita tarjar "Ana" dentro de "Banana"; "Ignorar maiúsculas e acentos"
-   acha "JOAO" quando a lista diz "João". A lista também é dado pessoal: ela some ao fechar o programa, a não ser
-   que você marque **Guardar a lista neste computador**. Desmarcar apaga.
+   acha "JOAO" quando a lista diz "João". A lista também é dado pessoal: ela some ao fechar. Só no
+   `.exe` dá para marcar **Guardar a lista neste computador**; a versão HTML não guarda. Se você guardou a lista numa
+   versão HTML anterior, a página explica e mostra o botão **Apagar a lista guardada**.
 3. Clique em **Procurar dados pessoais**, o botão verde no topo do painel da direita (ou **Procurar em todos os
    arquivos**, com vários abertos). Os tipos de dado e a lista de nomes ficam em **Opções da procura**, que abre e
    fecha logo abaixo dele e diz o que vai ser procurado.
 4. As sugestões aparecem com contorno laranja na página e numa lista no painel, com página, tipo e o trecho achado
    (o trecho só aparece na tela; não vai para a folha de conferência). Ao fim da procura, o painel vai até elas, e a
    barra de cima mostra quantas faltam conferir (clique nela para voltar à lista).
-5. O jeito mais simples: clique no botão verde **Conferir e aceitar**, logo acima da lista. Ele abre cada sugestão
-   "confira" na página, uma por vez, com o motivo e os botões **Aceitar** e **Descartar**; quando não sobra nenhuma
-   "confira", ele vira **Aceitar todas**. Os botões de aceitar em grupo e o Descartar ficam em **Mais opções**.
+5. Veja as sugestões uma por uma: o botão verde **Ver uma por uma**, logo acima da lista, abre cada sugestão
+   na página, uma por vez (primeiro as "confira"), com o motivo e os botões **Aceitar** e **Descartar**. Olhe cada uma na página
+   antes de aceitar.
 6. Também dá para clicar numa sugestão, na lista ou, com a Mão, na página: ela fica destacada e ganha, junto dela, os botões
-   **Aceitar** e **Descartar**, que agem só nela. Para aceitar várias, desmarque as erradas na lista e use **Aceitar
-   marcadas**, **Aceitar desta página** ou **Aceitar todas**. Com a ferramenta Tarja, o clique numa sugestão aceita
-   direto. As marcadas **confira** só entram nos botões de aceitar em grupo depois de abertas. O Desfazer devolve as
+   **Aceitar** e **Descartar**, que agem só nela. Não há botão para aceitar tudo de uma vez: cada sugestão
+   é vista antes de virar tarja. **Aceitar marcadas**, em **Mais opções**, serve para quem já viu cada uma e
+   desmarcou as erradas. Com a ferramenta Tarja, o clique numa sugestão aceita
+   direto. As marcadas **confira** só entram no **Aceitar marcadas** depois de abertas. O Desfazer devolve as
    sugestões aceitas.
 
 Limites da procura: ela lê o texto do PDF. CPF e CNPJ só são sugeridos com dígito verificador válido; PIS, título
@@ -112,7 +122,7 @@ outro lugar da página. O texto que aparece, mas com imagem embaixo ou perto, ta
 das letras da imagem. Por isso cada sugestão dessas aparece na lista com **confira** e uma nota (tarja que foi para
 as letras da imagem: veja se são mesmo o dado; tarja que pode ter ficado curta, tarja que pode cobrir letras vizinhas, camada que não coincide com a imagem,
 ou letras não achadas). Quando a tarja pode ter ido para outro lugar, a nota diz que o dado pode estar em outro ponto
-da página: procure e tarje à mão. Clique em cada uma para ver na página: só depois disso **Aceitar todas** a
+da página: procure e tarje à mão. Clique em cada uma para ver na página: só depois disso **Aceitar marcadas** a
 aceita, e o **Salvar** não passa enquanto houver alguma não vista. **Descartar** também pergunta antes, porque o dado
 de uma sugestão descartada continua legível no PDF.
 
@@ -128,7 +138,10 @@ nova conferência dos outros arquivos.
 
 ## 5. Conferir e salvar
 
-1. Passe por todas as páginas: cada uma que aparece inteira na tela ganha um visto verde na miniatura.
+1. Passe por todas as páginas: cada uma que aparece inteira na tela ganha um visto verde na miniatura. Em cada uma,
+   olhe a página inteira e clique em **Conferi esta página** (ou aperte a tecla C), que confirma e vai para a próxima.
+   A conferência página por página é obrigatória: sem ela, o Salvar não libera. Se a página mudar depois (uma tarja
+   nova, um aceite), ela volta a pedir conferência. A busca automática é só uma ajuda e pode deixar passar dados.
 2. Marque **Revisei todas as páginas**. Qualquer mudança depois disso desmarca a caixa, e é preciso conferir de novo.
 3. Escolha o formato (PNG, mais nítido, ou JPEG, arquivo menor) e se quer a **folha de conferência** no fim.
 4. Clique em **Salvar PDF tarjado**. No Edge, no Chrome e no `.exe`, abre a caixa **Salvar como** para escolher a
@@ -143,20 +156,16 @@ O PDF salvo tem cada página como imagem: o texto coberto não existe mais no ar
 selecionar nem pesquisar o texto. A folha de conferência registra data, SHA-256 do original, tarjas por página e
 tipos procurados, sem mostrar nada do que foi coberto. O SHA-256 do PDF salvo aparece no painel.
 
+**Vários PDFs grandes:** o Tarja mostra uma estimativa só do arquivo que está salvando. Ele não estima o tempo do conjunto
+nem tem botão para cancelar a procura ou o salvamento no meio. Abra e salve poucos de cada vez.
+
 ## 6. Ícone na barra de tarefas (Windows)
 
 O `.exe` já aparece com o ícone do Tarja: clique nele na barra com o botão direito e escolha **Fixar na barra de
-tarefas** (instalado, o atalho do menu Iniciar também tem **Fixar na barra de tarefas**). O `.html`, aberto direto, aparece com o ícone do navegador. Para ter o ícone do Tarja com ele:
+tarefas** (instalado, o atalho do menu Iniciar também tem **Fixar na barra de tarefas**). O `.html`, aberto direto, aparece com o ícone do navegador.
 
-1. Baixe o `Criar-atalho-TarjaLivre.cmd` na página da versão e ponha na mesma pasta do `TarjaLivre-x.y.z.html`.
-2. Dê dois cliques nele. Se o Windows pedir confirmação, confirme. Se houver mais de um arquivo do Tarja na pasta,
-   ele pergunta qual usar.
-3. O Tarja abre numa janela própria do Microsoft Edge, sem abas, e o atalho **Tarja Livre** aparece na Área de
-   Trabalho e no menu Iniciar.
-4. Clique no atalho com o botão direito, depois em **Mostrar mais opções** e em **Fixar na barra de tarefas**.
-
-O atalho não usa a internet e não instala nada. Ele vale para a pasta onde o Tarja está: se mudar o arquivo de
-lugar, rode o `Criar-atalho-TarjaLivre.cmd` de novo na pasta nova.
+O `Criar-atalho-TarjaLivre.cmd`, que até a 1.2.4 criava um atalho com o ícone do Tarja para o `.html`, saiu a partir
+da 1.2.5: o Microsoft Defender passou a acusá-lo por engano. Para ter o ícone do Tarja no Windows, use o `.exe`.
 
 ## 7. Se o programa fechar de repente
 
@@ -166,13 +175,23 @@ Se o Tarja fechar no meio do trabalho (falta de energia, computador reiniciado, 
 - **Recuperar** traz de volta as tarjas, os traços e as páginas já vistas. Confira as páginas antes de salvar.
 - **Descartar** apaga o que estava guardado.
 
-O Tarja guarda só o lugar das marcas e as páginas vistas, ligados ao SHA-256 do PDF; nunca o PDF, o nome dele ou o
-texto coberto. Isso some ao salvar, ao fechar o arquivo e depois de 7 dias. Para não guardar nada, desmarque
+O Tarja guarda só o lugar das marcas, as páginas vistas, os tipos de dado procurados (com quantas sugestões deram e o que foi feito delas,
+nunca os termos da lista) e os números das páginas com aviso de e-mail, ligados ao SHA-256 do PDF; nunca o PDF, o nome
+dele ou o texto coberto. Isso some ao salvar pelo **Salvar como**, ao descartar e depois de 7 dias. No download comum
+e ao fechar o arquivo, continua guardado (o programa não tem como saber se o PDF chegou à pasta): para apagar, use
+**Descartar** ao reabrir ou **Apagar tudo** em **Ajustes**. Para não guardar nada, desmarque
 **Guardar o andamento** em **Ajustes**, na janela **Ajuda e Sobre**.
 
 **Computador dividido** (sala dos professores, laboratório): não marque **Guardar a lista neste computador** e, ao
-terminar, clique em **Apagar tudo o que o Tarja Livre guardou**, em **Ajustes**. Isso tira as escolhas, a lista
+terminar, clique em **Apagar tudo o que o Tarja Livre guardou**, em **Ajustes**. Isso apaga as escolhas, a lista
 guardada e o andamento; o que está aberto continua na tela.
+
+- **No `.exe`:** salve o PDF e feche o programa. Ao fechar, ele apaga também os arquivos internos onde isso ficava. Se
+  ele cair antes, apaga na próxima vez que for aberto. Entre o clique e o fechar, nada mais é guardado.
+- **Na versão HTML:** o navegador pode manter restos nos arquivos internos dele até se limpar sozinho.
+
+Um programa de recuperação de arquivos ainda pode achar parte do que foi apagado: em computador dividido, o mais seguro
+é não guardar a lista.
 
 ## 8. Ajustes e versão nova
 

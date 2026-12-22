@@ -42,4 +42,4 @@ if (-not $b.Saiu -or $b.Codigo -ne 1) { $falhas += 'com 3 falhas, o programa tin
 if ($b.Janela) { $falhas += "com 3 falhas, não podia ficar janela: '$($b.Janela)'" }
 if ($b.Log.Count -ne 3) { $falhas += "com 3 falhas, o janelas.log tinha de ter 3 linhas: $($b.Log.Count)" }
 if ($falhas.Count) { $falhas | ForEach-Object { "FALHOU: $_" }; exit 1 }
-'janela: tudo certo (nova tentativa abre; depois de 3, sai com aviso, sem janela branca)'
+'janela: tudo certo (nova tentativa abre; depois de 3, sai com código 1, sem janela branca; a mensagem em português não aparece no teste)'

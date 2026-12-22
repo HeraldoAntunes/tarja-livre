@@ -1,4 +1,6 @@
 // Tarja Livre — © 2026 Heraldo Antunes — Licença MIT (ver LICENSE). Preparo do Tauri (ícone e página embutida)
+// SPDX-FileCopyrightText: 2026 Heraldo Antunes
+// SPDX-License-Identifier: MIT
 // Manifesto completo (tarjalivre.manifest) no lugar do mínimo do Tauri, que só traz os controles comuns 6: roda como o
 // usuário (asInvoker), declara o Windows 10 e 11 e a escala por tela. Junto com o VERSIONINFO inteiro (InternalName e
 // OriginalFilename no Cargo.toml), foi o que tirou o falso alerta do Trapmine no exe do MC Livre 0.9.1 (14/12/2026).

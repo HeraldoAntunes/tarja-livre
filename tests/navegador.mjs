@@ -6,7 +6,7 @@
 // política de segurança para o teste reprovar se aparecer algum.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,6 +25,8 @@ const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 export function montar() {
   // dentro do exe a página já vem embutida: não monta nada (e a VM de testes não tem Python)
   if (EXE) return;
+  // bateria em paralelo: montado uma vez antes, para um teste não regravar o HTML enquanto outro o abre
+  if (process.env.TARJA_JA_MONTADO) return;
   execFileSync('python', ['-X', 'utf8', join(RAIZ, 'scripts', 'montar.py')], { stdio: 'inherit' });
 }
 
@@ -45,8 +47,10 @@ const abertos = new Map();     // pid do navegador ou do exe → pastas do teste
 const pastasDoFim = new Set(); // perfis fixos (sobrevivem entre aberturas): só saem no fim do processo
 const pausa = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 function fecharProcessosDa(pasta) {
+  // o perfil com o nome da pasta de verdade do Tarja vale só com a pasta do teste em cima: nunca a do usuário
+  const nome = basename(pasta) === 'br.tarjalivre.app' ? join(basename(dirname(pasta)), basename(pasta)) : basename(pasta);
   try {
-    execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^msedge' -and $_.CommandLine -like '*${basename(pasta).replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: 'ignore' });
+    execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^msedge' -and $_.CommandLine -like '*${nome.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: 'ignore' });
   } catch { /* nada a fechar */ }
 }
 function apagarPasta(pasta) {
@@ -73,7 +77,7 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
   const perfil = perfilFixo || mkdtempSync(join(tmpdir(), 'tarja-e2e-perfil-'));
   const baixados = mkdtempSync(join(tmpdir(), 'tarja-e2e-saida-'));
   const edge = EXE
-    ? spawn(EXE, ['--sem-instalar'], { stdio: 'ignore', env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: perfil,
+    ? spawn(EXE, ['--sem-instalar'], { stdio: 'ignore', env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: perfil, TARJA_SEM_ABERTURA: '1',
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${porta}` } })
     : spawn(EDGE, ['--headless=new', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`,
       '--no-first-run', '--no-default-browser-check', `--window-size=${largura},${altura}`, 'about:blank'], { stdio: 'ignore' });
@@ -135,7 +139,28 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
     pend.set(id, (d) => (d.error ? f(new Error(method + ': ' + d.error.message)) : r(d.result)));
     ws.send(JSON.stringify({ id, method, params }));
   });
+  // "Conferi esta página" em cada página ainda não conferida (decisão do professor de 17/12/2026: conferência página
+  // por página obrigatória antes de salvar), como a pessoa faria, e volta à página em que estava. Os testes que marcam a
+  // revisão passam por aqui sozinhos (clicar('revisei') ou um clique no "revisei" pelo js); o teste da conferência
+  // (e2e_conferencia) confere a trava e a folha.
+  const CONFERIR_TODAS = `(async () => {
+    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    const minis = () => [...document.querySelectorAll('.mini-pag')];
+    const tela = document.getElementById('tela'), bt = document.getElementById('btConferiPagina');
+    const volta = Number(tela.dataset.pagina || 1);
+    for (let i = 0; i < minis().length; i++) {
+      if (minis()[i].classList.contains('conferida')) continue;
+      minis()[i].click();
+      for (let t = 0; t < 100 && !(tela.dataset.pagina === String(i + 1) && !bt.disabled); t++) await espera(100);
+      if (!bt.disabled && !minis()[i].classList.contains('conferida')) bt.click();
+      await espera(50);
+    }
+    const m = minis()[volta - 1];
+    if (m && tela.dataset.pagina !== String(volta)) { m.click(); for (let t = 0; t < 100 && tela.dataset.pagina !== String(volta); t++) await espera(100); }
+    return document.querySelectorAll('.mini-pag.conferida').length;
+  })()`;
   const js = async (expr) => {
+    if (/getElementById\('revisei'\)[\s\S]*\.click\(\)/.test(expr) && !/\.disabled/.test(expr.split('click()')[0].slice(-60))) await js(CONFERIR_TODAS);
     const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error('no navegador: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
@@ -159,7 +184,8 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
     esquecerRespostas: () => respostas.splice(0),
     // eventos do protocolo (por exemplo, uma janela nova aberta pela página)
     aoEvento: (f) => ouvintes.push(f),
-    clicar: (id) => js(`document.getElementById('${id}').click()`),
+    clicar: async (id) => { if (id === 'revisei') await js(CONFERIR_TODAS); return js(`document.getElementById('${id}').click()`); },
+    conferirTodas: () => js(CONFERIR_TODAS),
     // abre na página cada sugestão marcada "confira" ainda não vista (clique na lista), como a pessoa faria antes de
     // "Aceitar todas": sem isso, essas ficam pendentes (revisão do Codex na 1.2.3-rc.1)
     async conferirSugestoes() {
@@ -224,9 +250,18 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
         await espera(150);
         if (erros.some((e) => e.startsWith('janela inesperada'))) throw new Error(erros.find((e) => e.startsWith('janela')));
         if (readdirSync(baixados).includes(nome)) {
-          await espera(300);
+          // o arquivo pode aparecer antes de terminar de ser escrito (no exe, pela pasta compartilhada da VM, um PDF
+          // saiu com 0 bytes na rc7-125): espera o tamanho ficar igual e maior que zero; vazio por 10 s é falha
+          let antes = -1;
+          for (let k = 0; k < 40; k++) {
+            await espera(250);
+            const agora = statSync(join(baixados, nome)).size;
+            if (agora > 0 && agora === antes) break;
+            antes = agora;
+          }
           const bytes = readFileSync(join(baixados, nome));
           rmSync(join(baixados, nome), { force: true });
+          if (!bytes.length) throw new Error('PDF salvo vazio (0 bytes): ' + nome);
           return bytes;
         }
       }
@@ -236,12 +271,17 @@ export async function abrirNavegador(capturas, { largura = 1400, altura = 900, p
     async matar() {
       try { ws.close(); } catch { /* já fechado */ }
       try { execFileSync('taskkill', ['/F', '/T', '/PID', String(edge.pid)], { stdio: 'ignore' }); } catch { /* já saiu */ }
+      // o msedge.exe que o teste abre pode só lançar o navegador e sair (Edge 159, 21/12/2026): o navegador de verdade,
+      // que segura o perfil, sai pela pasta do perfil, como na limpeza
+      fecharProcessosDa(perfil);
       await espera(1500);
     },
     async fechar() {
       try { ws.close(); } catch { /* já fechado */ }
       await espera(300);
       limpar(edge.pid, abertos.get(edge.pid) || []);
+      // o perfil fixo fica, mas o navegador que o segura sai (ver o matar)
+      if (perfilFixo) fecharProcessosDa(perfil);
     },
   };
   return n;

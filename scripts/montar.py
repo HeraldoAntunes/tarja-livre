@@ -10,9 +10,8 @@ arquivo (file://) é barrado pelo navegador.
 Uso: python scripts/montar.py [--release]
      --release também gera dist/release/ com TarjaLivre-<versão>.html, TarjaLivre-OCR-<versão>.html,
      Instalar-TarjaLivre-<versão>.zip (o exe de janela própria, com OCR, que se instala sozinho, mais a LICENSE, os
-     avisos de terceiros e o LEIA-ME; precisa do Rust), Criar-atalho-TarjaLivre.cmd (com o ícone docs/img/icone.ico
-     embutido) e SHA256SUMS.txt, os anexos da release. O exe solto fica em dist/, só para os testes. --sem-exe pula o
-     exe e o zip.
+     avisos de terceiros, os das bibliotecas Rust do exe e o LEIA-ME; precisa do Rust) e SHA256SUMS.txt, os anexos
+     da release. O exe solto fica em dist/, só para os testes. --sem-exe pula o exe e o zip.
 """
 
 import base64
@@ -39,6 +38,7 @@ LICENCAS = [
     ("PDF.js 4.10.38 (Mozilla): Apache License 2.0", VENDOR / "pdfjs" / "LICENSE"),
     ("OpenJPEG, dentro do PDF.js: licença BSD de 2 cláusulas", VENDOR / "pdfjs" / "OPENJPEG-LICENSE.txt"),
     ("jsPDF 4.2.1: licença MIT", VENDOR / "jspdf" / "LICENSE"),
+    ("pako 2.1.0, dentro do jsPDF: licenças MIT e Zlib", VENDOR / "jspdf" / "PAKO-LICENSE.txt"),
 ]
 LICENCAS_OCR = [
     ("Tesseract.js 7.0.0: Apache License 2.0", TESSERACT / "LICENSE-tesseract.js.md"),
@@ -161,16 +161,6 @@ def montar(ocr: bool = False) -> Path:
     return saida
 
 
-def criar_atalho() -> str:
-    """O Criar-atalho-TarjaLivre.cmd, com o ícone dentro: um arquivo só, que o usuário põe junto do HTML."""
-    modelo = ler(SRC / "criar-atalho.cmd")
-    icone = base64.b64encode((RAIZ / "docs" / "img" / "icone.ico").read_bytes()).decode("ascii")
-    if modelo.count("__ICONE_BASE64__") != 1:
-        sys.exit("criar-atalho.cmd sem o marcador do ícone")
-    # o cmd.exe lê melhor com CRLF
-    return modelo.replace("__ICONE_BASE64__", icone).replace("\r\n", "\n").replace("\n", "\r\n")
-
-
 def exe(saida_ocr: Path, versao: str) -> Path:
     """O exe de janela própria (app/, Tauri 2 com o WebView2), com o HTML com OCR dentro."""
     app = RAIZ / "app"
@@ -209,7 +199,9 @@ def zip_instalar(feito: Path, destino: Path, versao: str) -> None:
     conteudo = [(f"TarjaLivre-{versao}.exe", feito.read_bytes()),
                 ("LEIA-ME.txt", "\ufeff".encode("utf-8") + leia.encode("utf-8")),   # BOM: o Bloco de Notas antigo lê certo
                 ("LICENSE", (RAIZ / "LICENSE").read_bytes()),
-                ("THIRD-PARTY-NOTICES.md", (RAIZ / "THIRD-PARTY-NOTICES.md").read_bytes())]
+                ("THIRD-PARTY-NOTICES.md", (RAIZ / "THIRD-PARTY-NOTICES.md").read_bytes()),
+                # as bibliotecas Rust do exe, com o texto das licenças (7ª auditoria externa, achado 09)
+                ("THIRD-PARTY-NOTICES-EXE.md", (RAIZ / "THIRD-PARTY-NOTICES-EXE.md").read_bytes())]
     with zipfile.ZipFile(destino, "w") as z:
         for nome, dados in conteudo:
             info = zipfile.ZipInfo(nome, quando)
@@ -219,7 +211,9 @@ def zip_instalar(feito: Path, destino: Path, versao: str) -> None:
 
 
 def release(saida: Path, saida_ocr: Path) -> Path:
-    """Arquivos da release, em dist/release/: os dois HTML com a versão no nome, o atalho e o SHA256SUMS.txt."""
+    """Arquivos da release, em dist/release/: os dois HTML com a versão no nome, o zip de instalação e o SHA256SUMS.txt.
+    Sem o Criar-atalho-TarjaLivre.cmd desde a 1.2.5: o Microsoft Defender passou a acusá-lo (Trojan:Script/Wacatac.C!ml,
+    1 de 73 no VirusTotal, 17/12/2026), e o professor decidiu tirá-lo; o ícone próprio fica com o exe."""
     versao = re.search(r"VERSAO = '([^']+)'", ler(SRC / "versao.js")).group(1)
     pasta = saida.parent / "release"
     if pasta.exists():
@@ -235,9 +229,6 @@ def release(saida: Path, saida_ocr: Path) -> Path:
         nome = f"Instalar-TarjaLivre-{versao}.zip"
         zip_instalar(feito, pasta / nome, versao)
         linhas.append(f"{hashlib.sha256((pasta / nome).read_bytes()).hexdigest()}  {nome}\n")
-    atalho = pasta / "Criar-atalho-TarjaLivre.cmd"
-    atalho.write_bytes(criar_atalho().encode("utf-8"))
-    linhas.append(f"{hashlib.sha256(atalho.read_bytes()).hexdigest()}  {atalho.name}\n")
     (pasta / "SHA256SUMS.txt").write_text("".join(linhas), encoding="utf-8", newline="\n")
     return pasta
 

@@ -81,7 +81,7 @@ try {
   await ate(`document.getElementById('infoPaginas').textContent === '1'`, 'abrir página enorme');
   await clicar('btProcurar');
   await ate(`/1 pendente/.test(document.getElementById('resumoAchados').textContent)`, 'achar o CPF na página enorme');
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await verTodas(1);
   const saidaEnorme = await conferirESalvar('enorme-tarjado.pdf');
   const exameEnorme = await js(`(async () => {
@@ -115,9 +115,18 @@ try {
   await ate(`document.getElementById('tela').dataset.pagina === '1'`, 'página 1');
   await nav.captura('1-sugestoes.png');
 
-  // o CPF em texto invisível da página 6 vem marcado "confira": a pessoa o abre na lista antes de aceitar todas
-  assert.equal(await nav.conferirSugestoes(), 1, 'uma sugestão "confira" (o CPF em texto invisível da página 6)');
-  await clicar('btAceitarTodas');
+  // o e-mail não vira sugestão desde a 1.2.5: o aviso lista as páginas com endereço, para a tarja à mão
+  const avisoEmail = await js(`document.getElementById('avisoEmail').hidden ? '' : document.getElementById('avisoEmail').textContent`);
+  // todas as páginas com endereço; página a mais só a vizinha (o endereço no fim ou no começo do texto da página pode
+  // continuar na outra)
+  const listadas = (/^Há endereço de e-mail nas páginas ([\d, ]+): tarje à mão\.$/.exec(avisoEmail)?.[1] || '').split(', ').map(Number);
+  assert.deepEqual(esperado.paginas_email.filter((n) => !listadas.includes(n)), [], 'aviso do e-mail: ' + avisoEmail);
+  assert.deepEqual(listadas.filter((n) => !esperado.paginas_email.some((m) => Math.abs(m - n) <= 1)), [], 'aviso do e-mail: ' + avisoEmail);
+  // Só o CPF em texto invisível pede conferência.
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('.sugestao.revisar .onde'), el => el.textContent.split(' · confira')[0])`),
+    ['p. 6 · CPF']);
+  assert.equal(await nav.conferirSugestoes(), 1, 'a pessoa confere a sugestão "confira" antes de aceitar');
+  await clicar('btAceitarMarcadas');
   await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar todas');
   await verTodas(esperado.paginas);
   const saida = await conferirESalvar('tarja-teste-tarjado.pdf');

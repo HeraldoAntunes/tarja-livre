@@ -10,6 +10,13 @@ node_modules/
 !tests/fixtures/auditoria/*.pdf
 # e o par mínimo da auditoria externa de 15/12/2026 (tests/fixtures/auditoria-1512/LEIA-ME.md), usado pelo e2e_auditoria3
 !tests/fixtures/auditoria-1512/*.pdf
+# os PDFs de entrada da 5ª auditoria externa (sintéticos, só endereços .test; ver o LEIA-ME da pasta)
+!tests/fixtures/auditoria-5/*.pdf
+!tests/fixtures/auditoria-6/*.pdf
+!tests/fixtures/auditoria-7/*.pdf
+!tests/fixtures/auditoria-8/*.pdf
+!tests/fixtures/auditoria-9/*.pdf
+!tests/fixtures/auditoria-10/*.pdf
 # e os PDFs fictícios das revisões do Codex (tests/casos-codex), usados pelo e2e_prova_ocr e pelo e2e_confira
 !tests/casos-codex/*.pdf
 !tests/casos-codex/*/*.pdf

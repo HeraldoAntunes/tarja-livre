@@ -165,6 +165,13 @@ h3 { font-size: 13px; margin: 10px 0 4px; }
 .aviso-ajuda { font-size: 12px; color: var(--suave); margin: 0 0 6px; line-height: 1.35; }
 .aviso-lista { font-size: 12.5px; color: #8a4105; background: #fff4e8; border: 1px solid #f3c99c; border-radius: 6px;
   padding: 5px 8px; margin: 0 0 6px; }
+/* e-mail fora da busca automática: as páginas com endereço ficam à vista até a próxima procura */
+.aviso-email { font-weight: 600; color: #8a4105; background: #fff4e8; border: 1px solid #f3c99c; border-radius: 6px;
+  padding: 5px 8px; margin: 0 0 6px; }
+/* conferência página por página (decisão do professor, 17/12/2026) */
+.btn.conferi-pagina { padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.btn.conferi-pagina.feita { background: #e7f4ec; border-color: #9bc9ae; color: #1f6b45; }
+.mini-pag.conferida { outline: 2px solid #2f8a57; outline-offset: -2px; }
 .mais-opcoes { margin: 6px 0 2px; }
 .mais-opcoes summary { cursor: pointer; font-size: 12.5px; color: var(--suave); padding: 2px 0; }
 .lista-sugestoes .mais { padding: 4px 8px; color: var(--suave); font-size: 12px; }

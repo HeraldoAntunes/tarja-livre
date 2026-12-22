@@ -61,7 +61,7 @@ export async function openBytes(h,bytes,name='sintetico.pdf') {
  const d=await h.run('carregarArquivo(__file)');if(!d)throw Error(h.s.__alerts.join(';'));
  h.s.__loaded=d;h.run('docs.push(__loaded);doc=__loaded;historico=doc.historico;refazer=doc.refazer;base.pagina=0');return d;
 }
-export async function save(h,{sheet=false}={}){h.el('revisei').checked=true;h.el('folha').checked=sheet;await h.run('salvar()');return h.downloads.at(-1)?.bytes;}
+export async function save(h,{sheet=false}={}){h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');h.el('folha').checked=sheet;await h.run('salvar()');return h.downloads.at(-1)?.bytes;}
 export function evidence(id,value){mkdirSync(join(out,'evidence'),{recursive:true});writeFileSync(join(out,'evidence',id+'.json'),JSON.stringify(value,null,2));return 'evidence/'+id+'.json'}
 export function artifact(name,bytes){mkdirSync(join(out,'evidence'),{recursive:true});writeFileSync(join(out,'evidence',name),bytes);return 'evidence/'+name}
 export async function render(pdf,pageNumber=1,scale=1){const p=await pdf.getPage(pageNumber);const v=p.getViewport({scale});const c=createCanvas(Math.ceil(v.width),Math.ceil(v.height));await p.render({canvasContext:c.getContext('2d'),viewport:v,intent:'print',annotationMode:lib.AnnotationMode.ENABLE}).promise;return c}

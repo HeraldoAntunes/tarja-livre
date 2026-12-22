@@ -5,11 +5,15 @@
 // Janela própria do Tarja Livre: o mesmo HTML montado (com OCR) dentro do WebView2, sem nenhuma ponte entre a página
 // e este programa. A página continua com a CSP dela (connect-src 'none'); aqui o motor ainda recebe uma regra que faz
 // nenhum endereço da internet resolver, a navegação fica presa ao próprio programa e só o endereço de versões do
-// Tarja sai para o navegador padrão.
+// Tarja sai para o navegador padrão. A tela de abertura (abertura.rs) aparece no clique e some quando a página pintou:
+// o programa pergunta à página (PAGINA_PINTOU), sem ponte entre ela e o programa.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod abertura;
 mod instalacao;
+mod limpeza;
 mod orfao;
+mod registro;
 
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
 use tauri::{WebviewUrl, WindowEvent};
@@ -24,6 +28,8 @@ const WEBVIEW2: &str = "https://developer.microsoft.com/microsoft-edge/webview2/
 // (sem prazo: a pessoa pode demorar para responder).
 const PODE_FECHAR: &str = "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); \
     return e.defaultPrevented ? 'perguntar' : 'livre'; })()";
+// a página marca window.__tarjaPintou depois de pintar a primeira vez (src/app.js, iniciar)
+const PAGINA_PINTOU: &str = "window.__tarjaPintou === true";
 const PERGUNTA_FECHAR: &str = "confirm('Há PDF aberto que ainda não foi salvo. Fechar mesmo assim?' + \
     (document.getElementById('guardarAndamento')?.checked ? ' As marcas ficam guardadas, e o Tarja Livre oferece \
 recuperar quando o mesmo PDF for aberto de novo.' : ' O que não foi salvo se perde.'))";
@@ -55,6 +61,28 @@ fn fechar_sem_pagina() -> bool {
 Fechar mesmo assim? O que não foi salvo pode se perder; se \"Guardar o andamento\" estiver ligado, as marcas gravadas até agora são oferecidas de novo quando o mesmo PDF for aberto.";
     // 0x4 | 0x30 | 0x100: Sim/Não com alerta, "Não" já escolhido; 6 = Sim
     unsafe { MessageBoxW(0, largo(texto).as_ptr(), largo("Tarja Livre").as_ptr(), 0x4 | 0x30 | 0x100) == 6 }
+}
+
+// O "Apagar tudo" da página pede a limpeza abrindo este endereço, que nunca abre de fato (src/app.js, pedirLimpeza).
+fn pedido_de_limpeza(url: &tauri::Url) -> bool {
+    interno(url) && url.path() == "/apagar-tudo"
+}
+fn marcar_limpeza(app: &tauri::AppHandle) {
+    let marcou = pasta_do_perfil().is_some_and(|p| limpeza::marcar(&p));
+    if let Some(j) = tauri::Manager::get_webview_window(app, "principal") {
+        let _ = j.eval(format!("window.__tarjaMarcou = {marcou}"));
+    }
+}
+
+// Fecha o programa. Com a limpeza pedida, a janela é destruída antes: o motor sai e solta os arquivos do perfil, que o
+// fim do main apaga (sem janela nenhuma, o programa termina sozinho).
+fn encerrar(app: &tauri::AppHandle) {
+    if pasta_do_perfil().is_some_and(|p| limpeza::pendente(&p)) {
+        if let Some(j) = tauri::Manager::get_webview_window(app, "principal") {
+            if j.destroy().is_ok() { return; }
+        }
+    }
+    app.exit(0);
 }
 
 fn interno(url: &tauri::Url) -> bool {
@@ -130,6 +158,9 @@ fn criar_janela(app: &tauri::App) -> Result<tauri::WebviewWindow, String> {
             return Err("failed to create webview: WebView2 error 0x80070578 (falha forçada pelo teste)".into());
         }
     }
+    // o "Apagar tudo" de antes ainda não terminou (outra janela do Tarja aberta): a página já começa sem guardar nada
+    let pendente = pasta_do_perfil().is_some_and(|p| limpeza::pendente(&p));
+    let alca = app.handle().clone();
     WebviewWindowBuilder::new(app, "principal", WebviewUrl::App("index.html".into()))
         .title("Tarja Livre")
         .inner_size(1400.0, 900.0)
@@ -141,8 +172,13 @@ fn criar_janela(app: &tauri::App) -> Result<tauri::WebviewWindow, String> {
         .additional_browser_args(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --host-resolver-rules=\"MAP * ~NOTFOUND\"",
         )
+        .initialization_script(if pendente { "window.__tarjaLimpeza = true;" } else { "" })
         .on_navigation(interno)
-        .on_new_window(|url, _| {
+        .on_new_window(move |url, _| {
+            if pedido_de_limpeza(&url) {
+                marcar_limpeza(&alca);
+                return NewWindowResponse::Deny;
+            }
             if url.as_str().starts_with(SITE) {
                 abrir_no_navegador(url.as_str());
             }
@@ -180,6 +216,11 @@ fn main() {
     if let instalacao::Seguir::Sair = instalacao::ao_abrir() {
         return;
     }
+    // a tela de abertura vem antes do perfil do WebView2 e do Tauri; não aparece ao instalar, desinstalar ou atualizar
+    // (instalacao::comandos e ao_abrir já saíram) nem nos testes automáticos (TARJA_SEM_ABERTURA, tests/navegador.mjs)
+    if std::env::var_os("TARJA_SEM_ABERTURA").is_none() {
+        abertura::mostrar(None);
+    }
     if let Some(perfil) = pasta_do_perfil() {
         // depois de uma queda, o WebView2 da vez anterior pode ter ficado órfão segurando o perfil (orfao.rs); ele sai
         // antes, para o perfil ficar livre
@@ -190,9 +231,13 @@ fn main() {
         if falhas > 0 {
             anotar(&format!("WebView2 órfão de uma queda anterior não saiu ({falhas})"));
         }
+        // "Apagar tudo" pedido antes de uma queda, ou uma janela que ainda está fechando
+        if limpeza::apagar_se_marcado(&perfil, std::time::Duration::from_secs(5)) == limpeza::Limpeza::Pendente {
+            anotar("\"Apagar tudo\" ainda pendente ao abrir: o perfil está em uso");
+        }
         sem_registro_do_perfil(&perfil);
     }
-    tauri::Builder::default()
+    let codigo = tauri::Builder::default()
         .setup(|app| {
             let alca = app.handle().clone();
             // O WebView2 às vezes falha ao criar a janela (0x80070578, "identificador da janela inválido"), por exemplo
@@ -209,10 +254,11 @@ fn main() {
                         falhas.push(e);
                         anotar_falha_da_janela(&falhas);
                         if falhas.len() >= 3 {
+                            // a tela de abertura some na hora e fica o aviso em português (abertura::mensagem)
                             if std::env::var_os("TARJA_TESTE_FALHAR_JANELA").is_none() {
-                                let texto = "O Tarja Livre não conseguiu abrir a janela dele agora.\n\nEspere alguns \
-segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas abertos ou reinicie o computador.";
-                                unsafe { MessageBoxW(0, largo(texto).as_ptr(), largo("Tarja Livre").as_ptr(), 0x30) };
+                                abertura::falhar(abertura::Falha::Janela);
+                            } else {
+                                abertura::sumir();
                             }
                             std::process::exit(1);
                         }
@@ -237,11 +283,11 @@ segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas a
                             }
                             match resposta_de_fechar(&r) {
                                 Resposta::Livre => {
-                                    a.exit(0);
+                                    encerrar(&a);
                                     return;
                                 }
                                 Resposta::Nenhuma => {
-                                    if fechar_sem_pagina() { a.exit(0); }
+                                    if fechar_sem_pagina() { encerrar(&a); }
                                     return;
                                 }
                                 Resposta::Perguntar => {}
@@ -250,13 +296,13 @@ segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas a
                             // se até a pergunta falhar, o exe pergunta: a pessoa pediu para fechar
                             let feita = j2.eval_with_callback(PERGUNTA_FECHAR, move |r| {
                                 match resposta_da_confirmacao(&r) {
-                                    Some(true) => a2.exit(0),
+                                    Some(true) => encerrar(&a2),
                                     Some(false) => {}
-                                    None => if fechar_sem_pagina() { a2.exit(0) },
+                                    None => if fechar_sem_pagina() { encerrar(&a2) },
                                 }
                             });
                             if feita.is_err() && fechar_sem_pagina() {
-                                a.exit(0);
+                                encerrar(&a);
                             }
                         });
                         let a = alca.clone();
@@ -264,7 +310,7 @@ segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas a
                         std::thread::spawn(move || {
                             std::thread::sleep(std::time::Duration::from_secs(espera));
                             if vez.compare_exchange(0, 2, Ordering::SeqCst, Ordering::SeqCst).is_ok() && fechar_sem_pagina() {
-                                a.exit(0);
+                                encerrar(&a);
                             }
                         });
                     }
@@ -272,10 +318,34 @@ segundos e abra o Tarja Livre de novo. Se continuar, feche os outros programas a
             });
             let _ = janela.maximize();
             let _ = janela.show();
+            abertura::janela_pronta();
+            // a tela de abertura sai quando a página pintou: pergunta a ela a cada 100 ms (a própria abertura tem o
+            // limite de 25 s, e a janela já está por baixo)
+            let j = janela.clone();
+            std::thread::spawn(move || {
+                let pintou = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                for _ in 0..250 {
+                    if pintou.load(Ordering::SeqCst) { break; }
+                    let p = pintou.clone();
+                    let _ = j.eval_with_callback(PAGINA_PINTOU, move |r| {
+                        if r.trim() == "true" && !p.swap(true, Ordering::SeqCst) { abertura::pagina_pronta(); }
+                    });
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                if !pintou.load(Ordering::SeqCst) { abertura::sumir(); }
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("erro ao abrir o Tarja Livre");
+        .build(tauri::generate_context!())
+        .expect("erro ao abrir o Tarja Livre")
+        .run_return(|_, _| {});
+    // a janela já sumiu: espera o motor soltar o perfil e o apaga, se a pessoa pediu
+    if let Some(perfil) = pasta_do_perfil() {
+        if limpeza::apagar_se_marcado(&perfil, std::time::Duration::from_secs(20)) == limpeza::Limpeza::Pendente {
+            anotar("\"Apagar tudo\" ainda pendente ao fechar: fica para a próxima abertura");
+        }
+    }
+    std::process::exit(codigo);
 }
 
 #[cfg(test)]
@@ -311,6 +381,16 @@ mod testes {
         assert_eq!(resposta_da_confirmacao("false"), Some(false));
         for r in ["", "null", "undefined", "\"true\"", "1"] {
             assert_eq!(resposta_da_confirmacao(r), None, "{r:?} não é um Sim");
+        }
+    }
+
+    #[test]
+    fn so_o_endereco_interno_pede_a_limpeza() {
+        let pede = |u: &str| pedido_de_limpeza(&u.parse().unwrap());
+        assert!(pede("http://tauri.localhost/apagar-tudo"));
+        for u in ["http://tauri.localhost/", "http://tauri.localhost/outra", "https://exemplo.test/apagar-tudo",
+                  "https://github.com/HeraldoAntunes/tarja-livre/apagar-tudo"] {
+            assert!(!pede(u), "{u}");
         }
     }
 

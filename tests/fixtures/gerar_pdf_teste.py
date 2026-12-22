@@ -42,6 +42,10 @@ def esc(t: str) -> bytes:
 
 # Uma linha: (fonte, tamanho, x, y, segmentos, extras). Segmento: (texto, é_dado). extras: Tc, Tz, matriz, kerning.
 # Na página normal a linha sai inteira num Tj só (o caso comum: o dado no meio de um pedaço de texto).
+# o e-mail não é dado da máscara desde a 1.2.5: a busca não o tarja, só avisa a página (decisão do professor de
+# 16/12/2026); o teste confere o aviso pelas paginas_email
+EMAIL = False
+
 def linha(fonte, tam, x, y, segs, tc=0, tz=100, matriz=None, invisivel=False):
     return {"fonte": fonte, "tam": tam, "x": x, "y": y, "segs": segs, "tc": tc, "tz": tz, "matriz": matriz,
             "invisivel": invisivel}
@@ -93,13 +97,13 @@ PAGINAS = [
             linha("F1", 16, 60, 780, [("Declaração de exemplo (dados fictícios)", False)]),
             linha("F1", 12, 60, 740, [("Nome: ", False), ("Fulano de Teste", True)]),
             linha("F1", 12, 60, 715, [("CPF: ", False), (CPF_A, True), (" (titular)", False)]),
-            linha("F1", 12, 60, 690, [("E-mail: ", False), ("fulano.teste@exemplo.test", True), (" ou telefone ", False),
+            linha("F1", 12, 60, 690, [("E-mail: ", False), ("fulano.teste@exemplo.test", EMAIL), (" ou telefone ", False),
                                       ("(00) 91234-5678", True)]),
             linha("F2", 11, 60, 665, [("CNPJ da empresa: ", False), (CNPJ, True)]),
             linha("F3", 12, 60, 640, [("Endereço com CEP ", False), ("00012-345", True), (" e RG ", False),
                                       ("00.000.123-4", True), (" SSP", False)]),
             linha("F1", 12, 60, 590, [("Fone apertado: ", False), ("(00) 3123-4567", True)], tz=70),
-            linha("F1", 11, 60, 565, [("E-mail espaçado: ", False), ("ana.exemplo@escola.test", True)], tc=1.2),
+            linha("F1", 11, 60, 565, [("E-mail espaçado: ", False), ("ana.exemplo@escola.test", EMAIL)], tc=1.2),
             linha("F1", 12, 60, 515, [("Protocolo 123.456.789-00 (não é CPF)", False)]),
             linha("F3", 13, 60, 490, [("Linha em Times com CPF ", False), (CPF_C, True), (" no fim", False)]),
             # nomes da lista de termos do usuário: um quebrado em duas linhas, e "Ana" ao lado de "banana"
@@ -113,7 +117,7 @@ PAGINAS = [
     {   # 2: carta deitada
         "caixa": [0, 0, 792, 612],
         "linhas": [linha("F1", 14, 72, 520, [("Contato: ", False), ("(00) 91234-5678", True), (" e ", False),
-                                              ("joana.exemplo@exemplo.test", True)])],
+                                              ("joana.exemplo@exemplo.test", EMAIL)])],
     },
     {   # 3: origem da página deslocada (MediaBox não começa em zero)
         "caixa": [100, 100, 695, 942],
@@ -121,7 +125,7 @@ PAGINAS = [
     },
     {   # 4: página girada 90 graus pelo /Rotate
         "caixa": [0, 0, 595, 842], "girar": 90,
-        "linhas": [linha("F1", 12, 60, 780, [("E-mail na página girada: ", False), ("beltrano@exemplo.test", True)])],
+        "linhas": [linha("F1", 12, 60, 780, [("E-mail na página girada: ", False), ("beltrano@exemplo.test", EMAIL)])],
     },
     {   # 5: texto escrito na vertical, numa página normal
         "caixa": [0, 0, 595, 842],
@@ -144,7 +148,7 @@ PAGINAS = [
 PAGINAS[0]["kern"][0]["kern"] = [("RG nº ", False), -250, ("000000012", True), 40, ("3456", True)]
 
 TERMOS = ["Fulano de Teste", "Beltrana de Exemplo Teste", "Ana"]
-ESPERADO = {"termo": 4, "cpf": 8, "email": 4, "telefone": 3, "cnpj": 1, "cep": 1, "rg": 2}
+ESPERADO = {"termo": 4, "cpf": 8, "email": 0, "telefone": 3, "cnpj": 1, "cep": 1, "rg": 2}
 
 CAMPO_RECT = [72, 640, 300, 668]
 
@@ -230,6 +234,9 @@ def main() -> None:
         # o teste digita esta lista antes de procurar (o "ana" do e-mail espaçado também conta)
         "termos": TERMOS,
         "paginas_sem_texto": [i + 1 for i, P in enumerate(PAGINAS) if not P["linhas"]],
+        # páginas com endereço de e-mail: o aviso "Há endereço de e-mail nas páginas ...: tarje à mão" lista estas
+        "paginas_email": [i + 1 for i, P in enumerate(PAGINAS)
+                          if any("@" in t for L in P["linhas"] + P.get("pedacos", []) for t, _ in L["segs"])],
         # nada disto pode aparecer nos bytes do PDF salvo
         "proibidos": [CPF_A, CPF_B, CPF_C, CNPJ, "fulano", "Fulano", "Beltrana", "91234", "joana", "beltrano", "segredo",
                       "00012-345", "nao deveria rodar", "Documento secreto"],

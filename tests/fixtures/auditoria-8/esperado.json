@@ -1,0 +1,700 @@
+{
+ "arroba": {
+  "paginas": [],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "aviso-endereco": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "boletim-alternado": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "boletim-uniforme": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-cpf": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "campo-cpf-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-email-cpf": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-email-fone": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-fone-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-separados": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "campo-soltos": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "cartao": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "digital": {
+  "paginas": [
+   1
+  ],
+  "arroba": [],
+  "imagem": true
+ },
+ "digital-camada": {
+  "paginas": [
+   1
+  ],
+  "arroba": [],
+  "imagem": true
+ },
+ "digital-misto": {
+  "paginas": [
+   1
+  ],
+  "arroba": [],
+  "imagem": true
+ },
+ "ficha-celular": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-cep": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-coluna": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-controle": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "ficha-cpf": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-linha": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-rotulo": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "ficha-tel": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "guia": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "inverso-trebuchet": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "lista-1": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "lista-2": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "lista-3": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "lista-4": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "meio": {
+  "paginas": [
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "nota-cpf": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "nota-cpf-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-email-cpf": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-email-fone": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-fone-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-separados": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "nota-soltos": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "outro": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "prefixo-georgia-pro-30": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "rotacao": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "rotina": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "sem-email": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "sublinha-calibri": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-antes": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-barra": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-dupla": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-numerico": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-numero": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "texto-vertical": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "tres": {
+  "paginas": [
+   1,
+   3
+  ],
+  "arroba": [
+   1,
+   3
+  ],
+  "imagem": false
+ },
+ "txt-cpf": {
+  "paginas": [],
+  "arroba": [],
+  "imagem": false
+ },
+ "txt-cpf-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-email-cpf": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-email-fone": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-fone-email": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-separados": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "txt-soltos": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-caderno": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-completo": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-curta": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-direita": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "virada-dupla": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-esquerda": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-fim-alta": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-fim-baixa": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-fim-entre": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-fim-normal": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-inicio-alta": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "virada-inicio-baixa": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "virada-inicio-entre": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "virada-inicio-normal": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   2
+  ],
+  "imagem": false
+ },
+ "virada-mista": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [],
+  "imagem": true
+ },
+ "virada-pura": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "virada-scan": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [],
+  "imagem": true
+ },
+ "virada-tabela": {
+  "paginas": [
+   1,
+   2
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ },
+ "vizinha": {
+  "paginas": [
+   1
+  ],
+  "arroba": [
+   1
+  ],
+  "imagem": false
+ }
+}

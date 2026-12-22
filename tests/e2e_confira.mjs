@@ -73,7 +73,7 @@ async function parte1() {
   await conferir('página com imagem precisa ser vista de novo', async () => {
     assert.equal(await js(`document.getElementById('revisei').disabled`), true, 'o "Revisei" ficou livre sem ver de novo a página');
   });
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await espera(300);
   await conferir('aceitar todas antes de olhar', async () => {
     assert.match(await texto('resumoAchados'), /1 pendente/, 'aceitou a sugestão "confira" sem a pessoa ver');
@@ -93,7 +93,7 @@ async function parte1() {
   await ate(`!document.body.classList.contains('ocupado')`, 'livre depois do salvar');
   await js(`document.querySelector('.sugestao.revisar button').click()`);
   await ate(`/\\(vista\\)/.test(document.querySelector('.sugestao .onde')?.textContent || '')`, 'marcada como vista');
-  await clicar('btAceitarTodas');
+  await clicar('btAceitarMarcadas');
   await ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar depois de olhar');
   await js(`(() => { const r = document.getElementById('revisei'); if (!r.checked) r.click(); })()`);
   await clicar('btSalvar');
@@ -118,8 +118,13 @@ async function parte2() {
   await conferir('procura cancelada', () => assert.doesNotMatch(aviso, /Nada encontrado/, `aviso sobre B, que não foi procurado: "${aviso}"`));
   await clicar('btProcurar');
   await ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'procurar em B');
+  // o e-mail de B só entra no aviso, desde a 1.2.5: B foi procurado, e só ele
   const achados = await js(`[...document.querySelectorAll('.sugestao .trecho')].map((e) => e.textContent)`);
-  await conferir('procura em B', () => assert.deepEqual(achados, ['segredo.b@exemplo.test']));
+  const avisoB = await texto('avisoEmail');
+  await conferir('procura em B', () => {
+    assert.deepEqual(achados, []);
+    assert.equal(avisoB, 'Há endereço de e-mail na página 1: tarje à mão.');
+  });
 }
 
 async function parte3() {

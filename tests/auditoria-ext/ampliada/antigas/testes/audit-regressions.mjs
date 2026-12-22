@@ -65,7 +65,7 @@ test('TL-02: página com 20000 pt deve ser recusada, não cortada silenciosament
  h.s.__fakefile={name:'pagina-larga.pdf',arrayBuffer:async()=>new TextEncoder().encode('%PDF-1.7 sintetico').buffer};
  const loaded=await h.run('carregarArquivo(__fakefile)');
  if(loaded) {
-  installDoc(h,20000,1000);h.el('revisei').checked=true;h.el('formato').value='png';h.el('folha').checked=false;
+  installDoc(h,20000,1000);h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');h.el('formato').value='png';h.el('folha').checked=false;
   h.run(`contarTexto=async()=>0; baixar=(bytes)=>{globalThis.__bytes=bytes};`);
   await h.run('salvar()');
   assert.ok(h.s.__bytes,'exportação produziu bytes: '+JSON.stringify(h.warnings)+' / '+JSON.stringify(h.s.__alerts));
@@ -108,7 +108,7 @@ test('TL-05: mudar página durante arrasto deve cancelar a marca pendente',async
 });
 
 test('TL-06: cancelar arrasto de carimbo não pode alterar sem invalidar revisão',()=>{
- const h=setup();installDoc(h);h.el('revisei').checked=true;
+ const h=setup();installDoc(h);h.el('revisei').checked=true;h.run('doc&&doc.paginas.forEach((p)=>{p.conferida=true})');
  h.run(`carimbo.ativo=true;arrasto={tipo:'carimbo',dx:0,dy:0};`);
  h.events.get('tela:pointermove')({clientX:500,clientY:500});
  h.events.get('tela:pointercancel')({});

@@ -58,7 +58,7 @@ assert.equal(await ofertaAusente(n), '', 'nada a oferecer na primeira vez');
 await n.clicar('btProcurar');
 await n.ate(`/pendente/.test(document.getElementById('resumoAchados').textContent)`, 'procura terminar', 60000);
 await n.conferirSugestoes();   // o CPF em texto invisível da página 6 vem marcado "confira"
-await n.clicar('btAceitarTodas');
+await n.clicar('btAceitarMarcadas');
 await n.ate(`document.getElementById('resumoAchados').textContent === 'Nenhuma sugestão pendente.'`, 'aceitar todas');
 await n.arrastar(0.1, 0.9, 0.3, 0.95);
 let total = 0;
@@ -71,7 +71,11 @@ for (const proibido of [...CPF_FICTICIOS, 'Fulano', 'Contrato', '@', 'exemplo'])
 }
 const chaves = new Set();
 JSON.parse(texto, (k, v) => { if (k && Number.isNaN(Number(k))) chaves.add(k); return v; });
-assert.deepEqual([...chaves].filter((k) => !['quando', 'paginas', 'vista', 'marcas', 'tipo', 'cor', 'x', 'y', 'w', 'h', 'largura', 'pontos'].includes(k)
+// "busca" (1.2.5): só sim ou não, se a tarja veio da busca automática (para o lembrete e a folha de conferência);
+// "pesquisas" e "pesquisa" (8ª e 9ª auditorias): os tipos de cada procura e a quantidade de termos, nunca os termos,
+// e em cada tarja o número da procura de onde ela veio; "total", "descartadas" e "item" (11ª): quantas sugestões, os números
+// das descartadas e o número da sugestão da tarja; "formato": a versão do que é guardado
+assert.deepEqual([...chaves].filter((k) => !['quando', 'paginas', 'vista', 'marcas', 'tipo', 'cor', 'x', 'y', 'w', 'h', 'largura', 'pontos', 'busca', 'aberta', 'pesquisa', 'pesquisas', 'tipos', 'termos', 'descartadas', 'paginasEmail', 'formato', 'total', 'item'].includes(k)
   && !/^[0-9a-f]{64}$/.test(k)), [], 'só geometria, páginas vistas e o SHA-256 como chave');
 await n.captura('andamento-1-antes-da-queda.png');
 await n.matar();
@@ -137,6 +141,13 @@ await n.ate(`!!window.__salvo`, 'gravar no lugar escolhido', 120000);
 assert.equal(await n.js('window.__sugerido'), 'documento-tarjado.pdf', 'nome sugerido na caixa: neutro, sem o nome do original');
 assert.equal(await n.js(`window.__salvo.slice(0, 5).text()`), '%PDF-', 'o lugar escolhido recebeu um PDF');
 assert.ok(await n.js('window.__salvo.size') > 10000, 'PDF inteiro');
+// 8ª auditoria, R8-04: a procura foi feita antes das quedas, e as tarjas dela voltaram pela recuperação; a folha diz que
+// a procura foi usada (antes dizia "não usada")
+const folha = await n.js(`(async () => { const u = new Uint8Array(await window.__salvo.arrayBuffer());
+  const d = await pdfjsLib.getDocument({ data: u, isEvalSupported: false }).promise;
+  return (await (await d.getPage(d.numPages)).getTextContent()).items.map((x) => x.str).join(' '); })()`);
+assert.match(folha.replace(/\s+/g, ' '), /Procura automática 1 \(feita antes de o andamento ser recuperado\): CPF[^.]*\. Sugestões dela: [^.]*\. Tarjas vindas dela: [1-9]/, 'folha depois de recuperar: ' + folha.slice(0, 600));
+assert.doesNotMatch(folha, /não usada/, 'a folha não nega a procura depois de recuperar');
 await n.ate(`/salvo como escolhido\.pdf/.test(document.getElementById('aviso').textContent)`, 'aviso com o nome escolhido');
 await n.ate(`!document.body.classList.contains('ocupado')`, 'terminar de salvar', 120000);
 await n.ate(`${LER}.then((t) => t === '')`, 'salvar apagar o andamento', 5000);
@@ -166,7 +177,9 @@ await n.arrastar(0.6, 0.6, 0.7, 0.7);
 await n.ate(`${LER}.then((t) => !!t)`, 'gravar de novo', 5000);
 await n.js(`(() => { const t = document.getElementById('termos'); t.value = 'Fulano de Teste'; t.dispatchEvent(new Event('input')); })()`);
 n.responder(true);
-await n.clicar('termoGuardar');
+// a versão HTML não guarda mais a lista: aqui entra a que uma versão anterior guardou
+if (process.env.TARJA_EXE) await n.clicar('termoGuardar');
+else { n.esquecerRespostas(); await n.js(`localStorage.setItem('tarja-livre.termos', '{"texto":"Fulano de Teste"}')`); }
 await n.ate(`!!localStorage.getItem('tarja-livre.termos') && !!localStorage.getItem('tarja-livre.preferencias')`, 'lista e escolhas guardadas', 5000);
 n.responder(false);
 await n.clicar('btApagarTudo');
@@ -175,7 +188,7 @@ n.responder(true);
 await n.clicar('btApagarTudo');
 await n.ate(`${LER}.then((t) => t === '' && !localStorage.getItem('tarja-livre.termos') && !localStorage.getItem('tarja-livre.preferencias'))`,
   'Apagar tudo', 5000);
-assert.equal(await n.js(`document.getElementById('termoGuardar').checked`), false, 'Guardar a lista desmarcado');
+assert.equal(await n.js(`!!document.getElementById('termoGuardar')?.checked`), false, 'Guardar a lista desmarcado');
 assert.equal(await n.js(`document.getElementById('tela').dataset.pagina`), '1', 'o PDF aberto continua na tela');
 const erros = n.erros.filter((e) => !e.startsWith('janela inesperada'));
 assert.deepEqual(erros, [], 'console limpo');
