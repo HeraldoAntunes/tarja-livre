@@ -29,6 +29,17 @@ public static class PcLimpo {
   public static string Classe(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
   [StructLayout(LayoutKind.Sequential)] public struct Ret { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Ret r);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static string Titulo(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+  // as janelas visíveis do processo, com título e sem as caixas de mensagem: a tela de abertura e a principal convivem
+  public static IntPtr[] Janelas(int pid) {
+    var l = new List<IntPtr>();
+    EnumWindows((h, p) => { uint d; GetWindowThreadProcessId(h, out d);
+      if (d == (uint)pid && IsWindowVisible(h) && Titulo(h) != "" && Classe(h) != "#32770") l.Add(h); return true; }, IntPtr.Zero);
+    return l.ToArray();
+  }
   // o texto de uma caixa de mensagem fica nos controles filhos dela
   public static string Textos(IntPtr h) {
     var l = new List<string>();
@@ -47,18 +58,35 @@ function Captura([string]$nome) {
   $g.Dispose(); $bmp.Dispose()
 }
 
-# A janela está desenhada? Janela branca (a página não carregou) não conta (auditoria de 29/10/2026, rodada 2): pega
-# a área da janela na tela e conta as cores de uma grade de pontos; a interface do Tarja tem a barra escura, botões e
-# texto. Espera até $limite segundos e devolve as cores achadas e a fração de pontos que não são brancos.
-function Desenhada($a, [int]$limite = 40) {
-  $fim = (Get-Date).AddSeconds($limite)
-  $r = $null
-  while ((Get-Date) -lt $fim) {
-    Start-Sleep 1
+# A janela principal ficou pronta? Só conta quando as três coisas valem juntas, dentro de $limite segundos: a janela
+# "Tarja Livre" está visível, a tela de abertura já fechou, e a principal está desenhada. Até a 1.2.4 não havia tela de
+# abertura, e o teste olhava a primeira janela do processo; na 1.2.5 ele parava na abertura, que é colorida, 1 ou 2
+# segundos depois do clique. Janela branca (a página não carregou) não conta (auditoria de 29/10/2026, rodada 2): conta
+# as cores de uma grade de pontos na área da janela; a interface do Tarja tem a barra escura, botões e texto.
+# A abertura some quando a página pintou ou, se ela nunca pintar, no limite próprio de 25 s (LIMITE_MS, abertura.rs):
+# sair por esse limite é falha, e os tempos ficam no relatório.
+$limiteDaAbertura = 24.5
+function Pronta($a, [int]$limite = 60) {
+  $relogio = [Diagnostics.Stopwatch]::StartNew()
+  $r = [ordered]@{ pronta = $false; janela = ''; vistas = @(); aberturaVistaEm = $null; principalVistaEm = $null
+    aberturaFechouEm = $null; desenhadaEm = $null; Cores = 0; NaoBrancos = 0 }
+  while ($relogio.Elapsed.TotalSeconds -lt $limite) {
+    Start-Sleep -Milliseconds 250
     $a.P.Refresh()
-    if ($a.P.HasExited -or $a.P.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+    if ($a.P.HasExited) { break }
+    $agora = [Math]::Round($relogio.Elapsed.TotalSeconds, 1)
+    $principal = [IntPtr]::Zero; $abertura = $false
+    foreach ($h in [PcLimpo]::Janelas($a.P.Id)) {
+      $nome = [PcLimpo]::Titulo($h)
+      if ($r.vistas -notcontains $nome) { $r.vistas += $nome }
+      if ($nome -like 'Abertura*') { $abertura = $true } elseif ($nome -like 'Tarja Livre*') { $principal = $h; $r.janela = $nome }
+    }
+    if ($abertura -and $null -eq $r.aberturaVistaEm) { $r.aberturaVistaEm = $agora }
+    if ($principal -ne [IntPtr]::Zero -and $null -eq $r.principalVistaEm) { $r.principalVistaEm = $agora }
+    if ($abertura -or $principal -eq [IntPtr]::Zero) { continue }
+    if ($null -ne $r.aberturaVistaEm -and $null -eq $r.aberturaFechouEm) { $r.aberturaFechouEm = $agora }
     $q = New-Object PcLimpo+Ret
-    [void][PcLimpo]::GetWindowRect($a.P.MainWindowHandle, [ref]$q)
+    [void][PcLimpo]::GetWindowRect($principal, [ref]$q)
     $w = $q.R - $q.L; $h = $q.B - $q.T
     if ($w -lt 200 -or $h -lt 200) { continue }
     $bmp = New-Object System.Drawing.Bitmap $w, $h
@@ -73,12 +101,15 @@ function Desenhada($a, [int]$limite = 40) {
       }
     }
     $g.Dispose(); $bmp.Dispose()
-    $r = [pscustomobject]@{ Cores = $cores.Count; NaoBrancos = [Math]::Round($naoBrancos / [Math]::Max(1, $total), 3) }
-    if ($r.Cores -ge 6 -and $r.NaoBrancos -ge 0.03) { return $r }
+    $r.Cores = $cores.Count; $r.NaoBrancos = [Math]::Round($naoBrancos / [Math]::Max(1, $total), 3)
+    if ($r.Cores -ge 6 -and $r.NaoBrancos -ge 0.03) {
+      $r.desenhadaEm = $agora
+      $r.pronta = $null -eq $r.aberturaFechouEm -or $r.aberturaFechouEm -lt $limiteDaAbertura
+      break
+    }
   }
-  $r
+  [pscustomobject]$r
 }
-$desenhada = { param($r) $r -and $r.Cores -ge 6 -and $r.NaoBrancos -ge 0.03 }
 
 # abre o exe com uma pasta de perfil só deste cenário e devolve o processo e essa pasta
 # tudo o que o teste abriu, para o finally do fim limpar mesmo se ele cair no meio
@@ -132,15 +163,12 @@ $falhas = @()
 
 # 1) normal
 $a = Abrir 'normal'
-$tela = Desenhada $a
-$a.P.Refresh()
-$titulo = $a.P.MainWindowTitle
+$tela = Pronta $a
 Captura 'pc-limpo-1-normal.png'
 $o = Observar $a
-$relatorio.normal = [ordered]@{ vivo = $o.Vivo; janela = $titulo; desenho = $tela; processosDoMotor = $o.Motor; conexoes = $o.Conexoes }
-if (-not (& $desenhada $tela)) { $falhas += "normal: a janela não ficou desenhada (branca?): $($tela | ConvertTo-Json -Compress)" }
+$relatorio.normal = [ordered]@{ vivo = $o.Vivo; janela = $tela.janela; desenho = $tela; processosDoMotor = $o.Motor; conexoes = $o.Conexoes }
+if (-not $tela.pronta) { $falhas += "normal: a janela principal não ficou pronta: $($tela | ConvertTo-Json -Compress)" }
 if (-not $o.Vivo) { $falhas += 'normal: o exe fechou sozinho' }
-if ($titulo -notlike 'Tarja Livre*') { $falhas += "normal: janela '$titulo' em vez de Tarja Livre" }
 if ($o.Motor -lt 1) { $falhas += 'normal: o motor WebView2 não subiu' }
 Fechar $a
 
@@ -152,15 +180,12 @@ if ($BloquearRede) {
       Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" | Select-Object -First 1).FullName)
   try {
     $a = Abrir 'sem-internet'
-    $tela = Desenhada $a
-    $a.P.Refresh()
-    $titulo = $a.P.MainWindowTitle
+    $tela = Pronta $a
     Captura 'pc-limpo-2-sem-internet.png'
     $o = Observar $a
-    $relatorio.semInternet = [ordered]@{ vivo = $o.Vivo; janela = $titulo; desenho = $tela; conexoes = $o.Conexoes }
-    if (-not (& $desenhada $tela)) { $falhas += "sem internet: a janela não ficou desenhada (branca?)" }
+    $relatorio.semInternet = [ordered]@{ vivo = $o.Vivo; janela = $tela.janela; desenho = $tela; conexoes = $o.Conexoes }
+    if (-not $tela.pronta) { $falhas += "sem internet: a janela principal não ficou pronta: $($tela | ConvertTo-Json -Compress)" }
     if (-not $o.Vivo) { $falhas += 'sem internet: o exe fechou sozinho' }
-    if ($titulo -notlike 'Tarja Livre*') { $falhas += "sem internet: janela '$titulo'" }
     Fechar $a
   } finally { $regras | Remove-NetFirewallRule }
 }
@@ -202,14 +227,11 @@ if ($Instalar) {
   if ($mesmo) {
     # o instalado já não pergunta nada: abre a janela direto
     $a = Abrir 'instalado' @{} $instalado @()
-    $tela = Desenhada $a
-    $a.P.Refresh()
-    $titulo = $a.P.MainWindowTitle
+    $tela = Pronta $a
     Captura 'pc-limpo-4-instalado.png'
-    $relatorio.instalar.janela = $titulo
+    $relatorio.instalar.janela = $tela.janela
     $relatorio.instalar.desenho = $tela
-    if (-not (& $desenhada $tela)) { $falhas += "instalado: a janela não ficou desenhada (branca?)" }
-    if ($titulo -notlike 'Tarja Livre*') { $falhas += "instalado: janela '$titulo' em vez de Tarja Livre" }
+    if (-not $tela.pronta) { $falhas += "instalado: a janela principal não ficou pronta: $($tela | ConvertTo-Json -Compress)" }
     Fechar $a
     $r = Start-Process $instalado -ArgumentList '--desinstalar', '--silencioso' -Wait -PassThru
     $sobrou = @(@($pasta) + $atalhos | Where-Object { Test-Path $_ })
