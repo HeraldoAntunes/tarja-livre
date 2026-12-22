@@ -23,12 +23,12 @@ nomes da sua lista e avisa onde há e-mail, mas não substitui olhar cada págin
 </p>
 
 > [!WARNING]
-> **Aviso de segurança (15/12/2026): atualize para a 1.2.4.** Na versão 1.2.3 havia dois defeitos, achados numa
-> auditoria externa e corrigidos na 1.2.4: em documentos com páginas muito parecidas (formulários, fichas), uma página
-> podia sair no PDF salvo com a imagem e a tarja de outra página; e um e-mail com acento ou apóstrofo antes do @ podia
-> ser coberto só em parte. Se você já compartilhou PDFs tarjados pela 1.2.3, abra cada um e compare **página por
-> página** com o original: cada página tem de ser a certa, com as tarjas no lugar certo e nenhum pedaço de e-mail
-> legível. PDF de uma página só não sofre o primeiro defeito.
+> **Aviso de segurança: atualize para a 1.2.5.** Dois defeitos de versões anteriores pedem que você confira os PDFs
+> tarjados que já compartilhou, **página por página**, comparando com o original:
+> - **até a 1.2.4,** a busca automática podia tarjar um e-mail só em parte: olhe as duas pontas de cada e-mail. Na
+>   1.2.5 a busca não tarja mais e-mail; ela avisa em que páginas há, e você tarja à mão;
+> - **na 1.2.3,** em documentos com páginas muito parecidas (formulários, fichas), uma página podia sair com a imagem e
+>   a tarja de outra: veja se cada página é a certa. PDF de uma página só não sofre esse defeito.
 
 <p align="center">
   <a href="https://github.com/HeraldoAntunes/tarja-livre/releases/latest"><b>⬇ Baixar o Tarja Livre</b></a>
