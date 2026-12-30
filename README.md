@@ -256,6 +256,12 @@ Se usar o Tarja Livre num trabalho, artigo ou material didático, cite a versão
 Cada versão fica arquivada no Zenodo com DOI. O DOI geral, que leva sempre à versão mais recente, é
 [10.5281/zenodo.23725274](https://doi.org/10.5281/zenodo.23725274).
 
+## Registro no INPI
+
+Programa de computador registrado no INPI (Instituto Nacional da Propriedade Industrial) sob o nº
+**BR 51 2026 012745-9** (registro feito sobre a versão 1.2.3), com o certificado publicado na Revista da Propriedade
+Industrial nº 2920, de 22/12/2026. O registro prova a autoria e a data; o programa continua livre, sob a licença MIT.
+
 ## Licença
 
 © 2026 Heraldo Antunes. Licença [MIT](LICENSE). Feito com apoio de assistente de programação de IA, usado como
